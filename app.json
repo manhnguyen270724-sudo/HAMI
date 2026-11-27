@@ -1,0 +1,26 @@
+{
+  "expo": {
+    "name": "HAMI",
+    "slug": "hami",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/mascot/mascot-happy.png",
+    "scheme": "hami",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "splash": {
+      "backgroundColor": "#FAF9F6"
+    },
+    "ios": {
+      "supportsTablet": false
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#FAF9F6"
+      }
+    },
+    "plugins": [
+      "expo-router"
+    ]
+  }
+}
