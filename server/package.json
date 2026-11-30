@@ -1,0 +1,19 @@
+{
+  "name": "hami-backend",
+  "version": "1.0.0",
+  "description": "HAMI - Backend API Server for Vietnamese Family AI Assistant",
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/main.js",
+    "dev": "ts-node src/main.ts"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.5"
+  },
+  "devDependencies": {
+    "@types/node": "^22.5.0",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.5.0"
+  }
+}
