@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useState } from 'react';
+import React, { createContext, useContext, useState, useEffect } from 'react';
+import { subscriptionService } from '../services';
 
 export type PlanType = 'free' | 'pro' | 'family';
 
@@ -17,10 +18,24 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
   const [renewalDate, setRenewalDate] = useState('20/12/2026');
   const [isActive, setIsActive] = useState(true);
 
+  useEffect(() => {
+    subscriptionService.getCurrentSubscription()
+      .then((data) => {
+        if (data && data.planTier) {
+          setCurrentPlan(data.planTier);
+          setIsActive(data.status === 'active');
+        }
+      })
+      .catch(() => {});
+  }, []);
+
   const upgradePlan = (plan: PlanType) => {
     setCurrentPlan(plan);
     setIsActive(true);
     setRenewalDate('20/12/2026');
+    if (plan !== 'free') {
+      subscriptionService.verifyStoreReceipt(plan, 'monthly', `receipt_mock_${plan}`).catch(() => {});
+    }
   };
 
   const cancelSubscription = () => {

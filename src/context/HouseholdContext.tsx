@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useState } from 'react';
+import React, { createContext, useContext, useState, useEffect } from 'react';
+import { householdService } from '../services';
 
 export interface HouseholdMember {
   id: string;
@@ -51,12 +52,13 @@ const ROLE_CONFIGS: Record<
 const HouseholdContext = createContext<HouseholdContextType | undefined>(undefined);
 
 export const HouseholdProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [householdId, setHouseholdId] = useState<string>('hh-sample-01');
   const [familyName, setFamilyNameState] = useState('Nhà Mạnh');
   const [houseType, setHouseTypeState] = useState<HouseType>('townhouse');
   const [floors, setFloors] = useState<number>(2);
   const [location, setLocation] = useState<string>('Đà Nẵng');
   const [areas, setAreas] = useState<string[]>(['Phòng khách', 'Nhà bếp', 'Phòng ngủ']);
-  const [inviteCode] = useState<string>('HAMI26');
+  const [inviteCode, setInviteCode] = useState<string>('HAMI26');
 
   const [members, setMembers] = useState<HouseholdMember[]>([
     {
@@ -85,23 +87,44 @@ export const HouseholdProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     },
   ]);
 
+  useEffect(() => {
+    // Initial fetch from backend if available
+    householdService.getCurrentHousehold()
+      .then((data) => {
+        if (data) {
+          if (data.name) setFamilyNameState(data.name);
+          if (data.housingType) setHouseTypeState(data.housingType as HouseType);
+          if (data.areas && Array.isArray(data.areas)) setAreas(data.areas);
+        }
+      })
+      .catch(() => {
+        // Graceful offline fallback: keep default state
+      });
+  }, [householdId]);
+
   const setFamilyName = (name: string) => {
     setFamilyNameState(name);
+    householdService.updateHousehold({ name }).catch(() => {});
   };
 
   const setHouseType = (type: HouseType) => {
     setHouseTypeState(type);
+    householdService.updateHousehold({ housingType: type }).catch(() => {});
   };
 
   const addArea = (area: string) => {
     const trimmed = area.trim();
     if (trimmed && !areas.includes(trimmed)) {
-      setAreas((prev) => [...prev, trimmed]);
+      const nextAreas = [...areas, trimmed];
+      setAreas(nextAreas);
+      householdService.updateHousehold({ areas: nextAreas }).catch(() => {});
     }
   };
 
   const removeArea = (areaToRemove: string) => {
-    setAreas((prev) => prev.filter((a) => a !== areaToRemove));
+    const nextAreas = areas.filter((a) => a !== areaToRemove);
+    setAreas(nextAreas);
+    householdService.updateHousehold({ areas: nextAreas }).catch(() => {});
   };
 
   const addMember = (
@@ -121,6 +144,7 @@ export const HouseholdProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       avatar: avatar || '🧑',
     };
     setMembers((prev) => [...prev, newMember]);
+    householdService.createInvitation(role === 'owner' ? 'finance' : role).catch(() => {});
   };
 
   const updateMember = (id: string, updates: Partial<HouseholdMember>) => {
@@ -140,10 +164,14 @@ export const HouseholdProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         return m;
       })
     );
+    if (updates.role) {
+      householdService.updateMember(id, { role: updates.role }).catch(() => {});
+    }
   };
 
   const removeMember = (id: string) => {
     setMembers((prev) => prev.filter((m) => m.id !== id));
+    householdService.removeMember(id).catch(() => {});
   };
 
   // Compute greeting name (e.g. "Nhà Tuấn" -> "gia đình Tuấn")

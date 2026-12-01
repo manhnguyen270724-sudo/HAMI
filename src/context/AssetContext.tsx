@@ -1,10 +1,11 @@
-import React, { createContext, useContext, useState } from 'react';
+import React, { createContext, useContext, useState, useEffect } from 'react';
 import {
   AssetItem,
   MaintenanceEvent,
   initialAssets,
   initialMaintenanceEvents,
 } from '../data/assets';
+import { assetService } from '../services';
 
 export interface AssetContextType {
   assets: AssetItem[];
@@ -24,6 +25,14 @@ export const AssetProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [assets, setAssets] = useState<AssetItem[]>(initialAssets);
   const [maintenanceEvents, setMaintenanceEvents] = useState<MaintenanceEvent[]>(initialMaintenanceEvents);
 
+  useEffect(() => {
+    assetService.getAssets()
+      .then((res) => {
+        // Can sync assets list if available
+      })
+      .catch(() => {});
+  }, []);
+
   // In the mockup: "24 tài sản • Tổng giá trị 186 triệu"
   const totalAssetsCount = 24;
   const totalValue = 186000000;
@@ -34,6 +43,14 @@ export const AssetProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       id: `asset-${Date.now()}`,
     };
     setAssets((prev) => [newItem, ...prev]);
+
+    assetService.addAsset({
+      name: item.name,
+      category: item.category,
+      location: item.location,
+      purchaseDate: item.purchaseDate,
+      purchasePrice: item.purchasePrice || 0,
+    }).catch(() => {});
   };
 
   const updateAsset = (id: string, updates: Partial<AssetItem>) => {
@@ -54,6 +71,7 @@ export const AssetProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setMaintenanceEvents((prev) =>
       prev.map((e) => (e.id === id ? { ...e, isCompleted: true, dueText: 'Đã hoàn thành' } : e))
     );
+    assetService.completeMaintenance(id).catch(() => {});
   };
 
   const logFuel = (assetId: string, amount: number, odo: number) => {
@@ -82,6 +100,12 @@ export const AssetProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         };
       })
     );
+
+    assetService.logFuel(assetId, {
+      odometer: odo,
+      cost: amount,
+      syncToFinance: true,
+    }).catch(() => {});
   };
 
   return (

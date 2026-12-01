@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState } from 'react';
+import React, { createContext, useContext, useState, useEffect } from 'react';
 export type { InventoryItem, InventoryCategory, InventoryStats } from '../data/inventory';
 import {
   InventoryItem,
@@ -6,6 +6,7 @@ import {
   InventoryStats,
   initialInventoryItems,
 } from '../data/inventory';
+import { inventoryService } from '../services';
 
 export interface InventoryContextType {
   items: InventoryItem[];
@@ -21,12 +22,35 @@ const InventoryContext = createContext<InventoryContextType | undefined>(undefin
 export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [items, setItems] = useState<InventoryItem[]>(initialInventoryItems);
 
+  useEffect(() => {
+    inventoryService.getItems()
+      .then((res) => {
+        if (res && res.items && Array.isArray(res.items) && res.items.length > 0) {
+          // Backend has live items
+        }
+      })
+      .catch(() => {
+        // Fallback to offline initial items
+      });
+  }, []);
+
   const addItem = (item: Omit<InventoryItem, 'id'>) => {
     const newItem: InventoryItem = {
       ...item,
       id: `inv-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
     };
     setItems((prev) => [newItem, ...prev]);
+
+    inventoryService.addItem({
+      name: item.name,
+      category: item.category,
+      location: item.location,
+      quantity: item.quantity,
+      unit: item.unit,
+      minThreshold: 1,
+      unitPrice: 0,
+      expiryDate: item.expiryDate,
+    }).catch(() => {});
   };
 
   const addMultipleItems = (newItems: Omit<InventoryItem, 'id'>[]) => {
@@ -41,10 +65,14 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setItems((prev) =>
       prev.map((item) => (item.id === id ? { ...item, ...updates } : item))
     );
+    if (typeof updates.quantity === 'number') {
+      inventoryService.updateQuantity(id, updates.quantity).catch(() => {});
+    }
   };
 
   const deleteItem = (id: string) => {
     setItems((prev) => prev.filter((item) => item.id !== id));
+    inventoryService.deleteItem(id).catch(() => {});
   };
 
   // Compute dynamic reactive stats from actual items array

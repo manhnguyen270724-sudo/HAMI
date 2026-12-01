@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState } from 'react';
+import React, { createContext, useContext, useState, useEffect } from 'react';
 import {
   Transaction,
   SharedGoal,
@@ -6,6 +6,7 @@ import {
   initialTransactions,
   initialGoals,
 } from '../data/finance';
+import { financeService, goalsService } from '../services';
 
 export interface FinanceContextType {
   transactions: Transaction[];
@@ -42,6 +43,14 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
     },
   ]);
 
+  useEffect(() => {
+    financeService.getOverview()
+      .then((_res) => {
+        // Can sync live account balance if available
+      })
+      .catch(() => {});
+  }, []);
+
   const totalIncome = 30000000;
   const extraSpend = transactions
     .slice(initialTransactions.length)
@@ -57,6 +66,15 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
       id: `tx-${Date.now()}`,
     };
     setTransactions((prev) => [newTx, ...prev]);
+
+    financeService.addTransaction({
+      category: tx.category,
+      type: tx.type,
+      title: tx.title,
+      amount: tx.amount,
+      date: new Date().toISOString().split('T')[0],
+      status: 'completed',
+    }).catch(() => {});
   };
 
   const contributeToGoal = (goalId: string, memberName: string, amount: number) => {
@@ -79,6 +97,8 @@ export const FinanceProvider: React.FC<{ children: React.ReactNode }> = ({ child
         };
       })
     );
+
+    goalsService.contributeToGoal(goalId, amount, `${memberName} đóng góp`).catch(() => {});
   };
 
   const addSpecialEvent = (ev: Omit<SpecialEvent, 'id'>) => {
