@@ -6,7 +6,8 @@
   "scripts": {
     "build": "tsc",
     "start": "node dist/main.js",
-    "dev": "ts-node src/main.ts"
+    "dev": "ts-node src/main.ts",
+    "test": "tsc && node dist/test_api.js"
   },
   "dependencies": {
     "dotenv": "^16.4.5"

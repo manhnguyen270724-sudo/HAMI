@@ -7,7 +7,9 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:backend": "npm --prefix server test",
+    "test": "npm run typecheck && npm run test:backend"
   },
   "dependencies": {
     "@react-navigation/bottom-tabs": "^7.22.0",
