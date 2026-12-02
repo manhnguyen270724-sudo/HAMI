@@ -12,6 +12,7 @@
     "test": "npm run typecheck && npm run test:backend"
   },
   "dependencies": {
+    "@expo/metro-runtime": "~58.0.17",
     "@react-navigation/bottom-tabs": "^7.22.0",
     "expo": "~58.0.26",
     "expo-audio": "~58.0.12",
@@ -25,11 +26,13 @@
     "expo-status-bar": "~58.0.5",
     "lucide-react-native": "^1.77.0",
     "react": "19.3.0",
+    "react-dom": "19.3.0",
     "react-native": "0.88.1",
     "react-native-reanimated": "4.7.1",
     "react-native-safe-area-context": "~5.11.1",
     "react-native-screens": "~4.30.1",
     "react-native-svg": "15.16.0",
+    "react-native-web": "^0.21.4",
     "react-native-worklets": "0.13.0"
   },
   "devDependencies": {

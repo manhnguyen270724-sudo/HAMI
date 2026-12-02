@@ -14,5 +14,6 @@ yarn-error.log*
 server/dist/
 graphify-out/
 *.pdf
+*.mp4
 
 
