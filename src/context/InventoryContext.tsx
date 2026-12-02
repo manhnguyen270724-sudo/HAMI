@@ -6,11 +6,13 @@ import {
   InventoryStats,
   initialInventoryItems,
 } from '../data/inventory';
-import { inventoryService } from '../services';
+import { inventoryService, type ReceiptAnalysisResult } from '../services';
 
 export interface InventoryContextType {
   items: InventoryItem[];
   stats: InventoryStats;
+  pendingReceipt: ReceiptAnalysisResult | null;
+  setPendingReceipt: (receipt: ReceiptAnalysisResult | null) => void;
   addItem: (item: Omit<InventoryItem, 'id'>) => void;
   addMultipleItems: (newItems: Omit<InventoryItem, 'id'>[]) => void;
   updateItem: (id: string, updates: Partial<InventoryItem>) => void;
@@ -21,6 +23,7 @@ const InventoryContext = createContext<InventoryContextType | undefined>(undefin
 
 export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [items, setItems] = useState<InventoryItem[]>(initialInventoryItems);
+  const [pendingReceipt, setPendingReceipt] = useState<ReceiptAnalysisResult | null>(null);
 
   useEffect(() => {
     inventoryService.getItems()
@@ -99,6 +102,8 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       value={{
         items,
         stats,
+        pendingReceipt,
+        setPendingReceipt,
         addItem,
         addMultipleItems,
         updateItem,

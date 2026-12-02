@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -6,6 +6,8 @@ import {
   ScrollView,
   TouchableOpacity,
   Alert,
+  Image,
+  TextInput,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -14,97 +16,60 @@ import {
   Check,
   Calendar,
   Store,
-  ChevronDown,
   Minus,
   Plus,
   Info,
   RotateCcw,
+  Camera,
+  Receipt,
 } from 'lucide-react-native';
-import Svg, { Path } from 'react-native-svg';
 import { colors, typography, spacing, radius, shadows } from '../../src/theme/tokens';
 import { HamiHeader } from '../../src/components/common/HamiHeader';
 import { Mascot } from '../../src/components/mascot/MascotRegistry';
 import { useInventory } from '../../src/context/InventoryContext';
+import { ScannedReceiptItem } from '../../src/services';
 
-interface ScannedItem {
-  id: string;
-  name: string;
-  quantity: number;
-  unitPrice: number;
-  unit: string;
-  category: 'food' | 'supplies';
-  categoryLabel: string;
-  location: string;
-  selected: boolean;
-  emoji: string;
-}
+const REAL_ITEM_THUMBS = {
+  milk: require('../../assets/images/item-milk.jpg'),
+  oil: require('../../assets/images/item-oil.jpg'),
+  paper: require('../../assets/images/item-paper.jpg'),
+  dishsoap: require('../../assets/images/item-dishsoap.jpg'),
+  food: require('../../assets/images/cat-food.jpg'),
+  supplies: require('../../assets/images/cat-supplies.jpg'),
+};
+
+const getItemPhoto = (item: ScannedReceiptItem) => {
+  const lower = item.name.toLowerCase();
+  if (lower.includes('sữa')) return REAL_ITEM_THUMBS.milk;
+  if (lower.includes('dầu')) return REAL_ITEM_THUMBS.oil;
+  if (lower.includes('giấy')) return REAL_ITEM_THUMBS.paper;
+  if (lower.includes('rửa chén') || lower.includes('nước giặt')) return REAL_ITEM_THUMBS.dishsoap;
+  return item.category === 'supplies' ? REAL_ITEM_THUMBS.supplies : REAL_ITEM_THUMBS.food;
+};
 
 export default function ReceiptReviewScreen() {
   const router = useRouter();
-  const { addMultipleItems } = useInventory();
+  const { pendingReceipt, setPendingReceipt, addMultipleItems } = useInventory();
 
-  const [items, setItems] = useState<ScannedItem[]>([
-    {
-      id: 'r1',
-      name: 'Sữa tươi',
-      quantity: 2,
-      unitPrice: 36000,
-      unit: 'Hộp',
-      category: 'food',
-      categoryLabel: 'Thực phẩm',
-      location: 'Tủ lạnh',
-      selected: true,
-      emoji: '🥛',
-    },
-    {
-      id: 'r2',
-      name: 'Trứng gà',
-      quantity: 1,
-      unitPrice: 38000,
-      unit: 'Hộp',
-      category: 'food',
-      categoryLabel: 'Thực phẩm',
-      location: 'Tủ lạnh',
-      selected: true,
-      emoji: '🥚',
-    },
-    {
-      id: 'r3',
-      name: 'Nước giặt',
-      quantity: 1,
-      unitPrice: 145000,
-      unit: 'Túi',
-      category: 'supplies',
-      categoryLabel: 'Vật tư',
-      location: 'Phòng giặt',
-      selected: true,
-      emoji: '🧴',
-    },
-    {
-      id: 'r4',
-      name: 'Dầu ăn',
-      quantity: 1,
-      unitPrice: 62000,
-      unit: 'Chai',
-      category: 'food',
-      categoryLabel: 'Thực phẩm',
-      location: 'Nhà bếp',
-      selected: true,
-      emoji: '🍳',
-    },
-    {
-      id: 'r5',
-      name: 'Giấy vệ sinh',
-      quantity: 1,
-      unitPrice: 85000,
-      unit: 'Lốc',
-      category: 'supplies',
-      categoryLabel: 'Vật tư',
-      location: 'Nhà vệ sinh',
-      selected: true,
-      emoji: '🧻',
-    },
-  ]);
+  const [items, setItems] = useState<ScannedReceiptItem[]>(pendingReceipt?.items || []);
+  const [merchantName, setMerchantName] = useState<string>(
+    pendingReceipt?.merchantName || 'Siêu thị / Cửa hàng'
+  );
+  const [invoiceDate, setInvoiceDate] = useState<string>(
+    pendingReceipt?.invoiceDate || new Date().toLocaleDateString('vi-VN')
+  );
+
+  // Quick manual item add row when OCR list is empty or user wants to add a line
+  const [quickName, setQuickName] = useState('');
+  const [quickPrice, setQuickPrice] = useState('');
+
+  useEffect(() => {
+    if (pendingReceipt) {
+      setItems(pendingReceipt.items || []);
+      setMerchantName(pendingReceipt.merchantName || 'Siêu thị / Cửa hàng');
+      setInvoiceDate(pendingReceipt.invoiceDate || new Date().toLocaleDateString('vi-VN'));
+    }
+  }, [pendingReceipt]);
 
   const toggleSelect = (id: string) => {
     setItems((prev) =>
@@ -124,14 +89,33 @@ export default function ReceiptReviewScreen() {
     );
   };
 
+  const handleAddQuickLine = () => {
+    if (!quickName.trim()) return;
+    const priceNum = parseInt(quickPrice.replace(/\D/g, ''), 10) || 0;
+    const lower = quickName.toLowerCase();
+    const isSup = /(giấy|nước rửa|giặt|lau|xà phòng)/.test(lower);
+    const newLine: ScannedReceiptItem = {
+      id: `manual-${Date.now()}`,
+      name: quickName.trim(),
+      quantity: 1,
+      unitPrice: priceNum,
+      unit: 'Món',
+      category: isSup ? 'supplies' : 'food',
+      categoryLabel: isSup ? 'Vật tư' : 'Thực phẩm',
+      location: isSup ? 'Nhà bếp' : 'Tủ lạnh',
+      selected: true,
+    };
+    setItems((prev) => [...prev, newLine]);
+    setQuickName('');
+    setQuickPrice('');
+  };
+
   const selectedCount = items.filter((i) => i.selected).length;
   const totalPrice = items
     .filter((i) => i.selected)
     .reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
 
-  const formatVND = (num: number) => {
-    return num.toLocaleString('vi-VN') + 'đ';
-  };
+  const formatVND = (num: number) => num.toLocaleString('vi-VN') + 'đ';
 
   const handleConfirmAdd = () => {
     const selectedItems = items.filter((i) => i.selected);
@@ -149,29 +133,37 @@ export default function ReceiptReviewScreen() {
         unit: item.unit,
         location: item.location,
         price: item.quantity * item.unitPrice,
-        purchaseDate: '09/11/2026',
+        purchaseDate: invoiceDate,
       }))
     );
 
-    Alert.alert('Thành công', `Đã thêm ${selectedItems.length} món vào kho nhà!`, [
-      { text: 'OK', onPress: () => router.replace('/(tabs)/inventory') },
+    setPendingReceipt(null);
+    Alert.alert('Thành công! 🎉', `Đã thêm ${selectedItems.length} món từ hóa đơn vào kho nhà!`, [
+      { text: 'Xem kho nhà', onPress: () => router.replace('/(tabs)/inventory') },
     ]);
   };
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      {/* Header */}
       <HamiHeader title="Kiểm tra hóa đơn" showBack showNotification />
 
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        {/* Top Summary Banner Card */}
+        {/* Top Summary Banner Card (Real Captured Photo) */}
         <View style={styles.summaryCard}>
-          <View style={styles.summaryThumbBox}>
-            <Text style={styles.summaryEmoji}>🧾</Text>
-          </View>
+          {pendingReceipt?.imageUri ? (
+            <Image
+              source={{ uri: pendingReceipt.imageUri }}
+              style={styles.summaryRealPhoto}
+              resizeMode="cover"
+            />
+          ) : (
+            <View style={styles.summaryThumbBox}>
+              <Receipt size={24} color={colors.primary.DEFAULT} />
+            </View>
+          )}
 
           <View style={styles.summaryInfo}>
             <View style={styles.badgeSuccess}>
@@ -181,70 +173,104 @@ export default function ReceiptReviewScreen() {
               </Text>
             </View>
             <Text style={styles.summaryDesc}>
-              Kiểm tra và chỉnh sửa thông tin bên dưới trước khi lưu vào kho.
+              Kiểm tra và chỉnh sửa thông tin từ ảnh hóa đơn vừa quét trước khi lưu vào kho.
             </Text>
           </View>
 
-          <Mascot name="happy" size={54} />
+          <Mascot name="happy" size={50} />
         </View>
 
-        {/* List of Scanned Items */}
-        <View style={styles.itemsCard}>
-          {items.map((item, index) => (
-            <React.Fragment key={item.id}>
-              {index > 0 && <View style={styles.itemDivider} />}
-              <View style={styles.itemRow}>
-                {/* Checkbox */}
-                <TouchableOpacity
-                  onPress={() => toggleSelect(item.id)}
-                  style={[
-                    styles.checkbox,
-                    item.selected && styles.checkboxSelected,
-                  ]}
-                  activeOpacity={0.7}
-                >
-                  {item.selected && (
-                    <Check size={14} color="#FFFFFF" strokeWidth={3} />
-                  )}
-                </TouchableOpacity>
-
-                {/* Thumb Icon */}
-                <View style={styles.itemThumb}>
-                  <Text style={styles.itemEmoji}>{item.emoji}</Text>
-                </View>
-
-                {/* Name */}
-                <Text style={styles.itemName} numberOfLines={1}>
-                  {item.name}
-                </Text>
-
-                {/* Counter */}
-                <View style={styles.counterBox}>
+        {/* Empty OCR Guidance OR Extracted Items List */}
+        {items.length === 0 ? (
+          <View style={styles.emptyCard}>
+            <Camera size={32} color={colors.primary.DEFAULT} />
+            <Text style={styles.emptyTitle}>Chưa có món nào được tách từ ảnh</Text>
+            <Text style={styles.emptyDesc}>
+              Bạn có thể quay lại quét ảnh hóa đơn rõ hơn hoặc thêm nhanh các món bên dưới.
+            </Text>
+          </View>
+        ) : (
+          <View style={styles.itemsCard}>
+            {items.map((item, index) => (
+              <React.Fragment key={item.id}>
+                {index > 0 && <View style={styles.itemDivider} />}
+                <View style={styles.itemRow}>
                   <TouchableOpacity
-                    onPress={() => updateQuantity(item.id, -1)}
-                    style={styles.counterBtn}
+                    onPress={() => toggleSelect(item.id)}
+                    style={[
+                      styles.checkbox,
+                      item.selected && styles.checkboxSelected,
+                    ]}
+                    activeOpacity={0.7}
                   >
-                    <Minus size={14} color={colors.navy[900]} strokeWidth={2.5} />
+                    {item.selected && (
+                      <Check size={14} color="#FFFFFF" strokeWidth={3} />
+                    )}
                   </TouchableOpacity>
-                  <Text style={styles.counterVal}>{item.quantity}</Text>
-                  <TouchableOpacity
-                    onPress={() => updateQuantity(item.id, 1)}
-                    style={styles.counterBtn}
-                  >
-                    <Plus size={14} color={colors.navy[900]} strokeWidth={2.5} />
-                  </TouchableOpacity>
-                </View>
 
-                {/* Price */}
-                <Text style={styles.itemPrice}>
-                  {formatVND(item.quantity * item.unitPrice)}
-                </Text>
-              </View>
-            </React.Fragment>
-          ))}
+                  <Image
+                    source={getItemPhoto(item)}
+                    style={styles.itemRealThumb}
+                    resizeMode="cover"
+                  />
+
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.itemName} numberOfLines={1}>
+                      {item.name}
+                    </Text>
+                    <Text style={styles.itemSub}>
+                      {item.unit} • {item.location}
+                    </Text>
+                  </View>
+
+                  <View style={styles.counterBox}>
+                    <TouchableOpacity
+                      onPress={() => updateQuantity(item.id, -1)}
+                      style={styles.counterBtn}
+                    >
+                      <Minus size={14} color={colors.navy[900]} strokeWidth={2.5} />
+                    </TouchableOpacity>
+                    <Text style={styles.counterVal}>{item.quantity}</Text>
+                    <TouchableOpacity
+                      onPress={() => updateQuantity(item.id, 1)}
+                      style={styles.counterBtn}
+                    >
+                      <Plus size={14} color={colors.navy[900]} strokeWidth={2.5} />
+                    </TouchableOpacity>
+                  </View>
+
+                  <Text style={styles.itemPrice}>
+                    {formatVND(item.quantity * item.unitPrice)}
+                  </Text>
+                </View>
+              </React.Fragment>
+            ))}
+          </View>
+        )}
+
+        {/* Quick Add Line */}
+        <View style={styles.quickAddCard}>
+          <TextInput
+            style={styles.quickNameInput}
+            placeholder="Thêm món còn thiếu (VD: Trứng gà)..."
+            placeholderTextColor={colors.text.muted}
+            value={quickName}
+            onChangeText={setQuickName}
+          />
+          <TextInput
+            style={styles.quickPriceInput}
+            placeholder="Giá (đ)"
+            placeholderTextColor={colors.text.muted}
+            keyboardType="numeric"
+            value={quickPrice}
+            onChangeText={setQuickPrice}
+          />
+          <TouchableOpacity style={styles.quickAddBtn} onPress={handleAddQuickLine}>
+            <Plus size={18} color="#FFFFFF" strokeWidth={2.6} />
+          </TouchableOpacity>
         </View>
 
-        {/* Date & Store metadata */}
+        {/* Editable Date & Store metadata */}
         <View style={styles.metadataCard}>
           <View style={styles.metaRow}>
             <View style={styles.metaLabelBox}>
@@ -252,8 +278,11 @@ export default function ReceiptReviewScreen() {
               <Text style={styles.metaLabel}>Ngày mua</Text>
             </View>
             <View style={styles.metaValueBox}>
-              <Text style={styles.metaValueText}>09/11/2026</Text>
-              <Calendar size={16} color={colors.navy[900]} />
+              <TextInput
+                style={styles.metaInputText}
+                value={invoiceDate}
+                onChangeText={setInvoiceDate}
+              />
             </View>
           </View>
 
@@ -265,13 +294,16 @@ export default function ReceiptReviewScreen() {
               <Text style={styles.metaLabel}>Nơi mua</Text>
             </View>
             <View style={styles.metaValueBox}>
-              <Text style={styles.metaValueText}>Siêu thị</Text>
-              <ChevronDown size={18} color={colors.navy[900]} />
+              <TextInput
+                style={styles.metaInputText}
+                value={merchantName}
+                onChangeText={setMerchantName}
+              />
             </View>
           </View>
         </View>
 
-        {/* Total Card (Dark Navy Gradient) */}
+        {/* Total Card */}
         <LinearGradient
           colors={[colors.navy[900], colors.navy[800]]}
           start={{ x: 0, y: 0 }}
@@ -292,7 +324,7 @@ export default function ReceiptReviewScreen() {
         {/* Info Tip */}
         <View style={styles.infoBanner}>
           <Info size={16} color={colors.navy[900]} />
-          <Text style={styles.infoText}>Bạn có thể sửa trước khi lưu.</Text>
+          <Text style={styles.infoText}>Bạn có thể sửa tên, số lượng, nơi mua trước khi lưu.</Text>
         </View>
 
         {/* 2 Bottom Buttons */}
@@ -307,7 +339,7 @@ export default function ReceiptReviewScreen() {
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={styles.confirmAddBtn}
+            style={[styles.confirmAddBtn, selectedCount === 0 && { opacity: 0.55 }]}
             activeOpacity={0.85}
             onPress={handleConfirmAdd}
           >
@@ -343,6 +375,13 @@ const styles = StyleSheet.create({
     marginBottom: 16,
     gap: 10,
   },
+  summaryRealPhoto: {
+    width: 54,
+    height: 54,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#CBDCEE',
+  },
   summaryThumbBox: {
     width: 48,
     height: 48,
@@ -350,9 +389,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     justifyContent: 'center',
     alignItems: 'center',
-  },
-  summaryEmoji: {
-    fontSize: 26,
   },
   summaryInfo: {
     flex: 1,
@@ -378,13 +414,34 @@ const styles = StyleSheet.create({
     color: colors.text.secondary,
     lineHeight: 16,
   },
+  emptyCard: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1.5,
+    borderColor: colors.border.light,
+    borderRadius: radius.card,
+    padding: 20,
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 12,
+  },
+  emptyTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: colors.navy[900],
+  },
+  emptyDesc: {
+    fontSize: 13,
+    color: colors.text.secondary,
+    textAlign: 'center',
+    lineHeight: 18,
+  },
   itemsCard: {
     backgroundColor: colors.bg.surface,
     borderWidth: 1.5,
     borderColor: colors.border.light,
     borderRadius: radius.card,
     padding: 14,
-    marginBottom: 16,
+    marginBottom: 12,
     ...shadows.subtle,
   },
   itemRow: {
@@ -406,22 +463,20 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary.DEFAULT,
     borderColor: colors.primary.DEFAULT,
   },
-  itemThumb: {
-    width: 36,
-    height: 36,
+  itemRealThumb: {
+    width: 40,
+    height: 40,
     borderRadius: 10,
     backgroundColor: '#F3F7FA',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  itemEmoji: {
-    fontSize: 20,
   },
   itemName: {
-    flex: 1,
     fontSize: typography.sizes.base,
     fontWeight: typography.weights.bold,
     color: colors.navy[900],
+  },
+  itemSub: {
+    fontSize: 11,
+    color: colors.text.secondary,
   },
   counterBox: {
     flexDirection: 'row',
@@ -449,12 +504,48 @@ const styles = StyleSheet.create({
     fontSize: typography.sizes.sm,
     fontWeight: typography.weights.heavy,
     color: colors.navy[900],
-    minWidth: 70,
+    minWidth: 64,
     textAlign: 'right',
   },
   itemDivider: {
     height: 1,
     backgroundColor: '#EDF3F9',
+  },
+  quickAddCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1.5,
+    borderColor: colors.border.light,
+    borderRadius: radius.xl,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    marginBottom: 14,
+  },
+  quickNameInput: {
+    flex: 1,
+    fontSize: 13,
+    color: colors.navy[900],
+    paddingVertical: 4,
+  },
+  quickPriceInput: {
+    width: 72,
+    fontSize: 13,
+    color: colors.navy[900],
+    backgroundColor: '#F3F7FA',
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    textAlign: 'right',
+  },
+  quickAddBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: colors.primary.DEFAULT,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   metadataCard: {
     backgroundColor: colors.bg.surface,
@@ -469,7 +560,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 4,
+    paddingVertical: 2,
   },
   metaLabelBox: {
     flexDirection: 'row',
@@ -482,18 +573,18 @@ const styles = StyleSheet.create({
     color: colors.navy[900],
   },
   metaValueBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
     backgroundColor: '#F3F7FA',
     borderRadius: 12,
     paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingVertical: 4,
+    minWidth: 130,
   },
-  metaValueText: {
+  metaInputText: {
     fontSize: typography.sizes.sm,
     fontWeight: typography.weights.bold,
     color: colors.navy[900],
+    textAlign: 'right',
+    paddingVertical: 2,
   },
   totalCard: {
     flexDirection: 'row',

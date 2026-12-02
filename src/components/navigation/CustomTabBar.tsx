@@ -285,15 +285,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 4,
-    paddingHorizontal: 8,
-    borderRadius: 20,
-    minWidth: 58,
+    paddingHorizontal: 4,
+    borderRadius: 18,
+    minWidth: 52,
   },
   pillActive: {
     backgroundColor: colors.primary.light,
   },
   tabLabel: {
-    fontSize: 11,
+    fontSize: 10.5,
     marginTop: 3,
   },
   tabLabelActive: {

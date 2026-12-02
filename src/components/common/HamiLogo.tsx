@@ -7,13 +7,16 @@ export interface HamiLogoProps {
   size?: 'sm' | 'md' | 'lg';
   showSubtitle?: boolean;
   subtitle?: string;
+  variant?: 'dark' | 'light';
 }
 
 export const HamiLogo: React.FC<HamiLogoProps> = ({
   size = 'md',
   showSubtitle = false,
   subtitle = 'Trợ lý AI tiêu dùng cho gia đình Việt',
+  variant = 'dark',
 }) => {
+  const isLight = variant === 'light';
   const getScale = () => {
     switch (size) {
       case 'sm':
@@ -45,7 +48,7 @@ export const HamiLogo: React.FC<HamiLogoProps> = ({
         </View>
 
         {/* HAMI Typography */}
-        <Text style={[styles.brandText, { fontSize }]}>HAMI</Text>
+        <Text style={[styles.brandText, { fontSize, color: isLight ? '#FFFFFF' : colors.navy[900] }]}>HAMI</Text>
 
         {/* Bottom orange smile curve */}
         <View style={styles.smileContainer}>
@@ -63,8 +66,25 @@ export const HamiLogo: React.FC<HamiLogoProps> = ({
 
       {showSubtitle && (
         <>
-          <View style={[styles.separator, { height: fontSize * 1.1 }]} />
-          <Text style={[styles.subtitleText, { fontSize: fontSize * 0.44 }]} numberOfLines={2}>
+          <View
+            style={[
+              styles.separator,
+              {
+                height: fontSize * 1.1,
+                backgroundColor: isLight ? 'rgba(255,255,255,0.28)' : '#CBDCEE',
+              },
+            ]}
+          />
+          <Text
+            style={[
+              styles.subtitleText,
+              {
+                fontSize: fontSize * 0.44,
+                color: isLight ? 'rgba(255,255,255,0.88)' : colors.text.primary,
+              },
+            ]}
+            numberOfLines={2}
+          >
             {subtitle}
           </Text>
         </>

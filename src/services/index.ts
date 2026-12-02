@@ -7,3 +7,4 @@ export * from './financeService';
 export * from './goalsService';
 export * from './notificationService';
 export * from './subscriptionService';
+export * from './geminiAiService';

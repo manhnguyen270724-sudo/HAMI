@@ -8,6 +8,7 @@ import {
   TextInput,
   Modal,
   Alert,
+  Image,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -29,12 +30,19 @@ import {
   CheckCircle2,
   MapPin,
 } from 'lucide-react-native';
-import Svg, { Path, Rect, Circle, Defs, LinearGradient as SvgLinearGradient, Stop } from 'react-native-svg';
+import Svg, { Path } from 'react-native-svg';
 import { colors, typography, spacing, radius, shadows } from '../../src/theme/tokens';
 import { HamiHeader } from '../../src/components/common/HamiHeader';
 import { HamiAiOrb } from '../../src/components/ai/HamiAiOrb';
 import { Mascot } from '../../src/components/mascot/MascotRegistry';
 import { useInventory, InventoryItem, InventoryCategory } from '../../src/context/InventoryContext';
+
+const CATEGORY_PHOTOS = {
+  food: require('../../assets/images/cat-food.jpg'),
+  supplies: require('../../assets/images/cat-supplies.jpg'),
+  devices: require('../../assets/images/cat-devices.jpg'),
+  vehicles: require('../../assets/images/cat-vehicles.jpg'),
+};
 
 export default function InventoryOverviewScreen() {
   const router = useRouter();
@@ -247,7 +255,7 @@ export default function InventoryOverviewScreen() {
           </View>
         )}
 
-        {/* 4 Category Cards (2x2 Grid) */}
+        {/* 4 Category Cards (2x2 Grid with Real Photos) */}
         <View style={styles.categoryGrid}>
           {/* 1. Thực phẩm */}
           <TouchableOpacity
@@ -263,25 +271,11 @@ export default function InventoryOverviewScreen() {
             <Text style={styles.catTitle}>Thực phẩm</Text>
             <Text style={styles.catCount}>{stats.foodCount} món</Text>
             <View style={styles.photoContainer}>
-              <Svg width="100%" height={70} viewBox="0 0 140 70">
-                <Defs>
-                  <SvgLinearGradient id="fridgeBg" x1="0" y1="0" x2="0" y2="1">
-                    <Stop offset="0%" stopColor="#F1F5F9" />
-                    <Stop offset="100%" stopColor="#E2E8F0" />
-                  </SvgLinearGradient>
-                </Defs>
-                <Rect width={140} height={70} rx={10} fill="url(#fridgeBg)" />
-                {/* Fridge shelves artwork */}
-                <Rect x="10" y="32" width="120" height="2" fill="#CBD5E1" />
-                <Circle cx="28" cy="22" r="10" fill="#22C55E" />
-                <Circle cx="50" cy="22" r="9" fill="#EF4444" />
-                <Circle cx="70" cy="22" r="8" fill="#F59E0B" />
-                <Rect x="20" y="42" width="45" height="18" rx="4" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth={1} />
-                <Circle cx="32" cy="51" r="5" fill="#FBBF24" />
-                <Circle cx="44" cy="51" r="5" fill="#FBBF24" />
-                <Circle cx="56" cy="51" r="5" fill="#FBBF24" />
-                <Rect x="75" y="38" width="45" height="24" rx="4" fill="#E2E8F0" />
-              </Svg>
+              <Image
+                source={CATEGORY_PHOTOS.food}
+                style={styles.categoryPhoto}
+                resizeMode="cover"
+              />
             </View>
           </TouchableOpacity>
 
@@ -299,22 +293,11 @@ export default function InventoryOverviewScreen() {
             <Text style={styles.catTitle}>Vật tư</Text>
             <Text style={styles.catCount}>{stats.suppliesCount} món</Text>
             <View style={styles.photoContainer}>
-              <Svg width="100%" height={70} viewBox="0 0 140 70">
-                <Defs>
-                  <SvgLinearGradient id="shelfBg" x1="0" y1="0" x2="0" y2="1">
-                    <Stop offset="0%" stopColor="#FAF5EE" />
-                    <Stop offset="100%" stopColor="#EFE5D5" />
-                  </SvgLinearGradient>
-                </Defs>
-                <Rect width={140} height={70} rx={10} fill="url(#shelfBg)" />
-                {/* Toilet paper rolls & bottle */}
-                <Circle cx="30" cy="38" r="14" fill="#FFFFFF" stroke="#CBD5E1" strokeWidth={1} />
-                <Circle cx="30" cy="38" r="4" fill="#E2E8F0" />
-                <Circle cx="55" cy="38" r="14" fill="#FFFFFF" stroke="#CBD5E1" strokeWidth={1} />
-                <Circle cx="55" cy="38" r="4" fill="#E2E8F0" />
-                <Rect x="85" y="16" width="28" height="44" rx="8" fill="#3B82F6" />
-                <Rect x="93" y="10" width="12" height="8" rx="2" fill="#E2E8F0" />
-              </Svg>
+              <Image
+                source={CATEGORY_PHOTOS.supplies}
+                style={styles.categoryPhoto}
+                resizeMode="cover"
+              />
             </View>
           </TouchableOpacity>
 
@@ -332,22 +315,11 @@ export default function InventoryOverviewScreen() {
             <Text style={styles.catTitle}>Thiết bị</Text>
             <Text style={styles.catCount}>{stats.devicesCount} tài sản</Text>
             <View style={styles.photoContainer}>
-              <Svg width="100%" height={70} viewBox="0 0 140 70">
-                <Defs>
-                  <SvgLinearGradient id="roomBg" x1="0" y1="0" x2="0" y2="1">
-                    <Stop offset="0%" stopColor="#F8FAFC" />
-                    <Stop offset="100%" stopColor="#E2E8F0" />
-                  </SvgLinearGradient>
-                </Defs>
-                <Rect width={140} height={70} rx={10} fill="url(#roomBg)" />
-                {/* AC unit on wall */}
-                <Rect x="20" y="16" width="100" height="32" rx="6" fill="#FFFFFF" stroke="#94A3B8" strokeWidth={1} />
-                <Rect x="25" y="38" width="90" height="4" rx="2" fill="#38BDF8" opacity="0.6" />
-                {/* Wind breeze rays */}
-                <Path d="M 40 46 Q 35 58 25 64" stroke="#38BDF8" strokeWidth={1.5} strokeLinecap="round" />
-                <Path d="M 70 46 Q 70 58 68 64" stroke="#38BDF8" strokeWidth={1.5} strokeLinecap="round" />
-                <Path d="M 100 46 Q 105 58 115 64" stroke="#38BDF8" strokeWidth={1.5} strokeLinecap="round" />
-              </Svg>
+              <Image
+                source={CATEGORY_PHOTOS.devices}
+                style={styles.categoryPhoto}
+                resizeMode="cover"
+              />
             </View>
           </TouchableOpacity>
 
@@ -365,27 +337,11 @@ export default function InventoryOverviewScreen() {
             <Text style={styles.catTitle}>Xe</Text>
             <Text style={styles.catCount}>{stats.vehiclesCount} xe</Text>
             <View style={styles.photoContainer}>
-              <Svg width="100%" height={70} viewBox="0 0 140 70">
-                <Defs>
-                  <SvgLinearGradient id="roadBg" x1="0" y1="0" x2="0" y2="1">
-                    <Stop offset="0%" stopColor="#E2E8F0" />
-                    <Stop offset="100%" stopColor="#CBD5E1" />
-                  </SvgLinearGradient>
-                </Defs>
-                <Rect width={140} height={70} rx={10} fill="url(#roadBg)" />
-                {/* Car body */}
-                <Path
-                  d="M 25 45 C 30 35, 45 22, 65 22 C 85 22, 95 32, 115 38 L 120 48 L 20 48 Z"
-                  fill="#FFFFFF"
-                  stroke="#475569"
-                  strokeWidth={1}
-                />
-                {/* Wheels */}
-                <Circle cx="40" cy="50" r="10" fill="#1E293B" />
-                <Circle cx="40" cy="50" r="4" fill="#94A3B8" />
-                <Circle cx="100" cy="50" r="10" fill="#1E293B" />
-                <Circle cx="100" cy="50" r="4" fill="#94A3B8" />
-              </Svg>
+              <Image
+                source={CATEGORY_PHOTOS.vehicles}
+                style={styles.categoryPhoto}
+                resizeMode="cover"
+              />
             </View>
           </TouchableOpacity>
         </View>
@@ -490,6 +446,13 @@ export default function InventoryOverviewScreen() {
             <ScrollView style={styles.modalList} showsVerticalScrollIndicator={false}>
               {categoryItems.map((item) => (
                 <View key={item.id} style={styles.categoryItemCard}>
+                  {item.image && (
+                    <Image
+                      source={{ uri: item.image }}
+                      style={{ width: 46, height: 46, borderRadius: 10, backgroundColor: '#F1F5F9' }}
+                      resizeMode="cover"
+                    />
+                  )}
                   <View style={styles.itemMainCol}>
                     <Text style={styles.categoryItemName}>{item.name}</Text>
                     <View style={styles.itemMetaRow}>
@@ -911,6 +874,12 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     overflow: 'hidden',
     marginTop: 4,
+    backgroundColor: '#F1F5F9',
+  },
+  categoryPhoto: {
+    width: '100%',
+    height: 76,
+    borderRadius: 12,
   },
   attentionCard: {
     backgroundColor: '#FFFFFF',

@@ -12,15 +12,44 @@
       "backgroundColor": "#FAF9F6"
     },
     "ios": {
-      "supportsTablet": false
+      "supportsTablet": false,
+      "infoPlist": {
+        "NSCameraUsageDescription": "HAMI cần quyền truy cập camera để quét hóa đơn, mã vạch và nhận diện đồ vật trong gia đình.",
+        "NSPhotoLibraryUsageDescription": "HAMI cần quyền truy cập thư viện ảnh để chọn ảnh hóa đơn hoặc sản phẩm thêm vào kho.",
+        "NSMicrophoneUsageDescription": "HAMI cần quyền truy cập micro để ghi nhận giọng nói thêm đồ vào kho và trò chuyện với trợ lý AI."
+      }
     },
     "android": {
       "adaptiveIcon": {
         "backgroundColor": "#FAF9F6"
-      }
+      },
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.READ_MEDIA_IMAGES"
+      ]
     },
     "plugins": [
-      "expo-router"
+      "expo-router",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "HAMI cần quyền camera để quét hóa đơn và nhận diện đồ vật."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "HAMI cần quyền thư viện ảnh để chọn ảnh hóa đơn và đồ dùng gia đình.",
+          "cameraPermission": "HAMI cần quyền camera để chụp ảnh sản phẩm."
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "HAMI cần quyền micro để nghe và phân tích danh sách đồ dùng bạn đọc."
+        }
+      ]
     ]
   }
 }

@@ -8,96 +8,212 @@ import {
   Alert,
   TextInput,
   Modal,
+  Image,
+  ActivityIndicator,
+  Linking,
+  Platform,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
-  Bell,
+  useAudioRecorder,
+  useAudioRecorderState,
+  RecordingPresets,
+  requestRecordingPermissionsAsync,
+  setAudioModeAsync,
+} from 'expo-audio';
+import { File as ExpoFile } from 'expo-file-system';
+import {
   Mic,
+  Square,
   RotateCcw,
   Check,
   Edit2,
   Minus,
   Plus,
   Volume2,
+  Sparkles,
 } from 'lucide-react-native';
-import Svg, { Path, Rect, Circle, Defs, LinearGradient as SvgLinearGradient, Stop } from 'react-native-svg';
-import { colors, typography, spacing, radius, shadows } from '../../src/theme/tokens';
+import Svg, { Path } from 'react-native-svg';
+import { colors, spacing, shadows } from '../../src/theme/tokens';
 import { HamiHeader } from '../../src/components/common/HamiHeader';
 import { Mascot } from '../../src/components/mascot/MascotRegistry';
 import { HamiAiOrb } from '../../src/components/ai/HamiAiOrb';
-import { useInventory, InventoryItem } from '../../src/context/InventoryContext';
+import { useInventory, InventoryItem, InventoryCategory } from '../../src/context/InventoryContext';
+import { geminiAiService, VoiceParsedItem } from '../../src/services';
 
 const primaryColor = colors.primary.DEFAULT;
 const navyColor = colors.navy[900];
 const textMutedColor = colors.text.muted;
 
-interface VoiceItem {
-  id: string;
-  name: string;
-  quantity: number;
-  unit: string;
-  category: 'food' | 'supplies' | 'devices' | 'vehicles';
-  categoryLabel: string;
-  location: string;
-  price: number;
-  type: 'milk' | 'oil' | 'paper';
-}
+const PRODUCT_PHOTOS = {
+  milk: require('../../assets/images/item-milk.jpg'),
+  oil: require('../../assets/images/item-oil.jpg'),
+  paper: require('../../assets/images/item-paper.jpg'),
+  dishsoap: require('../../assets/images/item-dishsoap.jpg'),
+  airfryer: require('../../assets/images/item-airfryer.jpg'),
+  food: require('../../assets/images/cat-food.jpg'),
+  supplies: require('../../assets/images/cat-supplies.jpg'),
+  devices: require('../../assets/images/cat-devices.jpg'),
+  vehicles: require('../../assets/images/cat-vehicles.jpg'),
+};
+
+const getRealProductPhoto = (name: string, category: InventoryCategory) => {
+  const lower = name.toLowerCase();
+  if (lower.includes('sữa')) return PRODUCT_PHOTOS.milk;
+  if (lower.includes('dầu')) return PRODUCT_PHOTOS.oil;
+  if (lower.includes('giấy')) return PRODUCT_PHOTOS.paper;
+  if (lower.includes('rửa chén') || lower.includes('giặt')) return PRODUCT_PHOTOS.dishsoap;
+  if (lower.includes('nồi chiên')) return PRODUCT_PHOTOS.airfryer;
+  if (category === 'supplies') return PRODUCT_PHOTOS.supplies;
+  if (category === 'devices') return PRODUCT_PHOTOS.devices;
+  if (category === 'vehicles') return PRODUCT_PHOTOS.vehicles;
+  return PRODUCT_PHOTOS.food;
+};
+
+const readBlobAsBase64 = async (uri: string): Promise<string> => {
+  const response = await fetch(uri);
+  const blob = await response.blob();
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const result = String(reader.result || '');
+      const base64 = result.includes(',') ? result.split(',')[1] : result;
+      resolve(base64);
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
+};
 
 export default function VoiceInputScreen() {
   const router = useRouter();
   const { addMultipleItems } = useInventory();
 
-  // Voice recognition extracted items
-  const [items, setItems] = useState<VoiceItem[]>([
-    {
-      id: 'v1',
-      name: 'Sữa',
-      quantity: 2,
-      unit: 'Hộp',
-      category: 'food',
-      categoryLabel: 'Thực phẩm',
-      location: 'Tủ lạnh',
-      price: 36000,
-      type: 'milk',
-    },
-    {
-      id: 'v2',
-      name: 'Dầu ăn',
-      quantity: 1,
-      unit: 'Chai',
-      category: 'supplies',
-      categoryLabel: 'Vật tư',
-      location: 'Nhà bếp',
-      price: 65000,
-      type: 'oil',
-    },
-    {
-      id: 'v3',
-      name: 'Giấy vệ sinh',
-      quantity: 3,
-      unit: 'Cuộn',
-      category: 'supplies',
-      categoryLabel: 'Vật tư',
-      location: 'Kho tầng 1',
-      price: 45000,
-      type: 'paper',
-    },
-  ]);
+  const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const recorderState = useAudioRecorderState(audioRecorder);
 
-  const [transcript, setTranscript] = useState(
-    'Nhà vừa mua hai hộp sữa, một chai dầu ăn và còn ba cuộn giấy vệ sinh.'
-  );
+  const [transcript, setTranscript] = useState('');
+  const [items, setItems] = useState<VoiceParsedItem[]>([]);
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
 
-  // Edit item modal state
-  const [editingItem, setEditingItem] = useState<VoiceItem | null>(null);
+  // Edit transcript / item modal states
+  const [editingItem, setEditingItem] = useState<VoiceParsedItem | null>(null);
+  const [showTranscriptModal, setShowTranscriptModal] = useState(false);
+  const [draftTranscript, setDraftTranscript] = useState('');
+
+  const startVoiceRecording = async () => {
+    try {
+      const perm = await requestRecordingPermissionsAsync();
+      if (!perm.granted) {
+        Alert.alert(
+          'Cần quyền Micro',
+          'HAMI cần quyền sử dụng Micro để lắng nghe và ghi nhận đồ dùng bạn đọc.',
+          [
+            { text: 'Đóng', style: 'cancel' },
+            { text: 'Mở Cài đặt', onPress: () => Linking.openSettings() },
+          ]
+        );
+        return;
+      }
+
+      await setAudioModeAsync({
+        allowsRecording: true,
+        playsInSilentMode: true,
+      });
+
+      await audioRecorder.prepareToRecordAsync();
+      audioRecorder.record();
+    } catch {
+      Alert.alert(
+        'Không thể khởi động Micro',
+        'Vui lòng kiểm tra quyền Micro hoặc nhập trực tiếp nội dung bằng nút Chỉnh lại.'
+      );
+    }
+  };
+
+  const stopAndProcessRecording = async () => {
+    setIsAnalyzing(true);
+    try {
+      await audioRecorder.stop();
+      await setAudioModeAsync({ allowsRecording: false });
+
+      const audioUri = audioRecorder.uri;
+      if (!audioUri) {
+        throw new Error('NO_AUDIO_URI');
+      }
+
+      let base64 = '';
+      if (Platform.OS === 'web') {
+        base64 = await readBlobAsBase64(audioUri);
+      } else {
+        const file = new ExpoFile(audioUri);
+        base64 = await file.base64();
+      }
+
+      const result = await geminiAiService.transcribeAndParseVoice(
+        base64,
+        Platform.OS === 'web' ? 'audio/webm' : 'audio/mp4'
+      );
+
+      setTranscript(result.transcript || '(Không nghe rõ lời nói)');
+      setItems(result.items);
+    } catch (err: any) {
+      if (err?.message === 'MISSING_GEMINI_API_KEY') {
+        Alert.alert(
+          'Chưa cấu hình Gemini API Key',
+          'Micro đã thu âm xong! Để HAMI AI tự chuyển giọng nói tiếng Việt thành chữ, hãy thêm EXPO_PUBLIC_GEMINI_API_KEY vào file .env.\n\nBạn có muốn nhập nhanh câu nói để HAMI tách danh sách đồ ngay không?',
+          [
+            { text: 'Đóng', style: 'cancel' },
+            {
+              text: 'Nhập văn bản',
+              onPress: () => {
+                setDraftTranscript(transcript);
+                setShowTranscriptModal(true);
+              },
+            },
+          ]
+        );
+      } else {
+        Alert.alert(
+          'Không nhận diện được âm thanh',
+          'Vui lòng nói rõ hơn gần micro hoặc nhấn "Chỉnh lại" để nhập câu nói.'
+        );
+      }
+    } finally {
+      setIsAnalyzing(false);
+    }
+  };
+
+  const handleToggleMic = async () => {
+    if (isAnalyzing) return;
+    if (recorderState.isRecording) {
+      await stopAndProcessRecording();
+    } else {
+      await startVoiceRecording();
+    }
+  };
+
+  const handleParseDraftTranscript = async () => {
+    const clean = draftTranscript.trim();
+    setShowTranscriptModal(false);
+    if (!clean) return;
+
+    setTranscript(clean);
+    setIsAnalyzing(true);
+    try {
+      const parsed = await geminiAiService.parseVietnameseTextToItems(clean);
+      setItems(parsed);
+    } finally {
+      setIsAnalyzing(false);
+    }
+  };
 
   const updateQuantity = (id: string, delta: number) => {
     setItems((prev) =>
       prev.map((it) => {
         if (it.id === id) {
-          const newQty = Math.max(1, it.quantity + delta);
-          return { ...it, quantity: newQty };
+          return { ...it, quantity: Math.max(1, it.quantity + delta) };
         }
         return it;
       })
@@ -105,6 +221,12 @@ export default function VoiceInputScreen() {
   };
 
   const handleConfirmAll = () => {
+    if (items.length === 0) {
+      Alert.alert('Chưa có món nào', 'Hãy nhấn Micro để nói hoặc nhập danh sách đồ cần thêm.');
+      return;
+    }
+
+    const todayStr = new Date().toLocaleDateString('vi-VN');
     const newItems: Omit<InventoryItem, 'id'>[] = items.map((it) => ({
       name: it.name,
       category: it.category,
@@ -112,10 +234,10 @@ export default function VoiceInputScreen() {
       quantity: it.quantity,
       unit: it.unit,
       location: it.location,
-      purchaseDate: '10/11/2026',
+      purchaseDate: todayStr,
       price: it.price,
       isLowStock: false,
-      isExpiringSoon: it.type === 'milk',
+      isExpiringSoon: it.name.toLowerCase().includes('sữa'),
     }));
 
     addMultipleItems(newItems);
@@ -126,72 +248,21 @@ export default function VoiceInputScreen() {
       [
         {
           text: 'Xem kho đồ',
-          onPress: () => router.push('/(tabs)/inventory'),
+          onPress: () => router.replace('/(tabs)/inventory'),
         },
       ]
     );
   };
 
-  const renderThumbnail = (type: 'milk' | 'oil' | 'paper') => {
-    switch (type) {
-      case 'milk':
-        return (
-          <Svg width={90} height={60} viewBox="0 0 90 60">
-            <Defs>
-              <SvgLinearGradient id="woodBg" x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0%" stopColor="#F5ECE1" />
-                <Stop offset="100%" stopColor="#E2D4C3" />
-              </SvgLinearGradient>
-            </Defs>
-            <Rect width={90} height={60} rx={10} fill="url(#woodBg)" />
-            {/* 2 milk cartons */}
-            <Rect x="24" y="14" width="20" height="38" rx="3" fill="#FFFFFF" stroke="#CBD5E1" strokeWidth={1} />
-            <Path d="M24 22 L44 22 L44 32 L24 32 Z" fill="#3B82F6" />
-            <Rect x="48" y="14" width="20" height="38" rx="3" fill="#FFFFFF" stroke="#CBD5E1" strokeWidth={1} />
-            <Path d="M48 22 L68 22 L68 32 L48 32 Z" fill="#3B82F6" />
-          </Svg>
-        );
-      case 'oil':
-        return (
-          <Svg width={90} height={60} viewBox="0 0 90 60">
-            <Defs>
-              <SvgLinearGradient id="oilBg" x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0%" stopColor="#FBF7EE" />
-                <Stop offset="100%" stopColor="#EFE6D5" />
-              </SvgLinearGradient>
-              <SvgLinearGradient id="oilColor" x1="0" y1="0" x2="1" y2="0">
-                <Stop offset="0%" stopColor="#FBBF24" />
-                <Stop offset="50%" stopColor="#F59E0B" />
-                <Stop offset="100%" stopColor="#D97706" />
-              </SvgLinearGradient>
-            </Defs>
-            <Rect width={90} height={60} rx={10} fill="url(#oilBg)" />
-            {/* Cooking oil bottle */}
-            <Rect x="36" y="8" width="18" height="8" rx="2" fill="#EAB308" />
-            <Rect x="34" y="16" width="22" height="38" rx="6" fill="url(#oilColor)" />
-          </Svg>
-        );
-      case 'paper':
-        return (
-          <Svg width={90} height={60} viewBox="0 0 90 60">
-            <Defs>
-              <SvgLinearGradient id="paperBg" x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0%" stopColor="#F3F4F6" />
-                <Stop offset="100%" stopColor="#E5E7EB" />
-              </SvgLinearGradient>
-            </Defs>
-            <Rect width={90} height={60} rx={10} fill="url(#paperBg)" />
-            {/* 3 toilet paper rolls pyramid */}
-            <Circle cx="32" cy="40" r="14" fill="#FFFFFF" stroke="#CBD5E1" strokeWidth={1} />
-            <Circle cx="32" cy="40" r="4" fill="#E2E8F0" />
-            <Circle cx="58" cy="40" r="14" fill="#FFFFFF" stroke="#CBD5E1" strokeWidth={1} />
-            <Circle cx="58" cy="40" r="4" fill="#E2E8F0" />
-            <Circle cx="45" cy="22" r="14" fill="#FFFFFF" stroke="#CBD5E1" strokeWidth={1} />
-            <Circle cx="45" cy="22" r="4" fill="#E2E8F0" />
-          </Svg>
-        );
-    }
-  };
+  const orbState = isAnalyzing
+    ? 'thinking'
+    : recorderState.isRecording
+    ? 'listening'
+    : items.length > 0
+    ? 'speaking'
+    : 'idle';
+
+  const durationSeconds = Math.floor((recorderState.durationMillis || 0) / 1000);
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
@@ -208,11 +279,10 @@ export default function VoiceInputScreen() {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        {/* Title row with Mascot waving on top right */}
+        {/* Title row with Mascot */}
         <View style={styles.titleSection}>
           <View style={styles.titleCol}>
             <Text style={styles.pageTitle}>Nói để thêm đồ</Text>
-            {/* Orange brush underline */}
             <Svg width={140} height={8} viewBox="0 0 140 8" style={styles.brushUnderline}>
               <Path
                 d="M3 5 Q 70 2, 137 4"
@@ -225,7 +295,6 @@ export default function VoiceInputScreen() {
           </View>
           <View style={styles.mascotWrapper}>
             <Mascot name="happy" size={72} />
-            {/* Spark rays */}
             <Svg width={22} height={20} viewBox="0 0 22 20" style={styles.sparkMascot}>
               <Path d="M4 16 L2 18" stroke={primaryColor} strokeWidth={2.5} strokeLinecap="round" />
               <Path d="M10 8 L10 2" stroke={primaryColor} strokeWidth={2.5} strokeLinecap="round" />
@@ -234,39 +303,105 @@ export default function VoiceInputScreen() {
           </View>
         </View>
 
-        {/* Center AI Orb with Soundwaves */}
+        {/* Center 3D Hologram AI Orb with Interactive Micro Trigger */}
         <View style={styles.aiOrbSection}>
-          {/* Left soundwave */}
           <View style={styles.soundwaveGroup}>
-            <View style={[styles.soundwaveBar, { height: 18, backgroundColor: '#38BDF8' }]} />
-            <View style={[styles.soundwaveBar, { height: 32, backgroundColor: primaryColor }]} />
-            <View style={[styles.soundwaveBar, { height: 22, backgroundColor: '#38BDF8' }]} />
+            <View
+              style={[
+                styles.soundwaveBar,
+                { height: recorderState.isRecording ? 28 : 16, backgroundColor: '#38BDF8' },
+              ]}
+            />
+            <View
+              style={[
+                styles.soundwaveBar,
+                { height: recorderState.isRecording ? 42 : 28, backgroundColor: primaryColor },
+              ]}
+            />
+            <View
+              style={[
+                styles.soundwaveBar,
+                { height: recorderState.isRecording ? 24 : 18, backgroundColor: '#38BDF8' },
+              ]}
+            />
           </View>
 
-          {/* AI Hologram Orb */}
-          <View style={styles.orbWrapper}>
-            <HamiAiOrb state="speaking" size={130} showFace={true} />
-            {/* Mic pill badge in front */}
-            <View style={styles.micBadge}>
-              <Mic size={20} color={primaryColor} strokeWidth={2.5} />
+          <TouchableOpacity
+            style={styles.orbWrapper}
+            onPress={handleToggleMic}
+            activeOpacity={0.85}
+            disabled={isAnalyzing}
+          >
+            <HamiAiOrb state={orbState} size={132} />
+            <View
+              style={[
+                styles.micBadge,
+                recorderState.isRecording && styles.micBadgeActive,
+              ]}
+            >
+              {isAnalyzing ? (
+                <ActivityIndicator size="small" color={primaryColor} />
+              ) : recorderState.isRecording ? (
+                <Square size={16} color="#FFFFFF" fill="#FFFFFF" />
+              ) : (
+                <Mic size={20} color={primaryColor} strokeWidth={2.5} />
+              )}
             </View>
-          </View>
+          </TouchableOpacity>
 
-          {/* Right soundwave */}
           <View style={styles.soundwaveGroup}>
-            <View style={[styles.soundwaveBar, { height: 26, backgroundColor: primaryColor }]} />
-            <View style={[styles.soundwaveBar, { height: 38, backgroundColor: '#38BDF8' }]} />
-            <View style={[styles.soundwaveBar, { height: 18, backgroundColor: primaryColor }]} />
+            <View
+              style={[
+                styles.soundwaveBar,
+                { height: recorderState.isRecording ? 32 : 22, backgroundColor: primaryColor },
+              ]}
+            />
+            <View
+              style={[
+                styles.soundwaveBar,
+                { height: recorderState.isRecording ? 44 : 30, backgroundColor: '#38BDF8' },
+              ]}
+            />
+            <View
+              style={[
+                styles.soundwaveBar,
+                { height: recorderState.isRecording ? 22 : 16, backgroundColor: primaryColor },
+              ]}
+            />
           </View>
         </View>
 
-        {/* Voice Transcript Card */}
-        <View style={styles.transcriptCard}>
+        {/* Recording / Processing Status Caption */}
+        <Text style={styles.micHintText}>
+          {isAnalyzing
+            ? 'Đang chuyển giọng nói thành văn bản và tách sản phẩm...'
+            : recorderState.isRecording
+            ? `Đang ghi âm (${durationSeconds}s) • Nhấn vào quả cầu để dừng`
+            : 'Nhấn vào Micro để bắt đầu nói món đồ vừa mua'}
+        </Text>
+
+        {/* Live Voice Transcript Card */}
+        <TouchableOpacity
+          style={styles.transcriptCard}
+          onPress={() => {
+            setDraftTranscript(transcript);
+            setShowTranscriptModal(true);
+          }}
+          activeOpacity={0.8}
+        >
           <View style={styles.transcriptIconBox}>
             <Volume2 size={20} color="#2A6B9C" />
           </View>
-          <Text style={styles.transcriptText}>{transcript}</Text>
-        </View>
+          <Text
+            style={[
+              styles.transcriptText,
+              !transcript && { color: textMutedColor, fontStyle: 'italic', fontWeight: '500' },
+            ]}
+          >
+            {transcript ||
+              'Chưa có nội dung ghi âm. Nhấn Micro để nói hoặc chạm vào đây để nhập câu nói...'}
+          </Text>
+        </TouchableOpacity>
 
         {/* Section title "HAMI hiểu như sau" */}
         <View style={styles.sectionHeaderRow}>
@@ -278,72 +413,93 @@ export default function VoiceInputScreen() {
           <Text style={styles.sectionTitle}>HAMI hiểu như sau</Text>
         </View>
 
-        {/* Extracted Items List */}
-        <View style={styles.itemsList}>
-          {items.map((item) => (
-            <View key={item.id} style={styles.itemCard}>
-              {/* Product photo thumbnail */}
-              <View style={styles.thumbnailWrapper}>
-                {renderThumbnail(item.type)}
-              </View>
-
-              {/* Product Info */}
-              <View style={styles.itemInfo}>
-                <Text style={styles.itemName}>{item.name}</Text>
-                <Text style={styles.itemMeta}>
-                  {item.categoryLabel} • {item.location}
-                </Text>
-              </View>
-
-              {/* Quantity badge / stepper */}
-              <View style={styles.qtyContainer}>
-                <TouchableOpacity
-                  style={styles.qtyMiniBtn}
-                  onPress={() => updateQuantity(item.id, -1)}
-                >
-                  <Minus size={12} color={navyColor} />
-                </TouchableOpacity>
-                <View style={styles.qtyBadge}>
-                  <Text style={styles.qtyText}>× {item.quantity}</Text>
+        {/* Extracted Items List with Real Product Photos */}
+        {items.length === 0 ? (
+          <View style={styles.emptyItemsCard}>
+            <Sparkles size={24} color={primaryColor} />
+            <Text style={styles.emptyItemsText}>
+              Danh sách món đồ sẽ tự động hiện tại đây sau khi bạn đọc giọng nói (VD: "Mua 2 hộp sữa và 1 chai dầu ăn").
+            </Text>
+          </View>
+        ) : (
+          <View style={styles.itemsList}>
+            {items.map((item) => (
+              <TouchableOpacity
+                key={item.id}
+                style={styles.itemCard}
+                onPress={() => setEditingItem(item)}
+                activeOpacity={0.85}
+              >
+                <View style={styles.thumbnailWrapper}>
+                  <Image
+                    source={getRealProductPhoto(item.name, item.category)}
+                    style={styles.realProductThumb}
+                    resizeMode="cover"
+                  />
                 </View>
-                <TouchableOpacity
-                  style={styles.qtyMiniBtn}
-                  onPress={() => updateQuantity(item.id, 1)}
-                >
-                  <Plus size={12} color={navyColor} />
-                </TouchableOpacity>
-              </View>
-            </View>
-          ))}
-        </View>
+
+                <View style={styles.itemInfo}>
+                  <Text style={styles.itemName}>{item.name}</Text>
+                  <Text style={styles.itemMeta}>
+                    {item.categoryLabel} • {item.location}
+                  </Text>
+                </View>
+
+                <View style={styles.qtyContainer}>
+                  <TouchableOpacity
+                    style={styles.qtyMiniBtn}
+                    onPress={() => updateQuantity(item.id, -1)}
+                  >
+                    <Minus size={12} color={navyColor} />
+                  </TouchableOpacity>
+                  <View style={styles.qtyBadge}>
+                    <Text style={styles.qtyText}>× {item.quantity}</Text>
+                  </View>
+                  <TouchableOpacity
+                    style={styles.qtyMiniBtn}
+                    onPress={() => updateQuantity(item.id, 1)}
+                  >
+                    <Plus size={12} color={navyColor} />
+                  </TouchableOpacity>
+                </View>
+              </TouchableOpacity>
+            ))}
+          </View>
+        )}
 
         {/* "Chỉnh lại" link button */}
         <TouchableOpacity
           style={styles.editLinkBtn}
           onPress={() => {
-            setEditingItem(items[0]);
+            if (items.length > 0) {
+              setEditingItem(items[0]);
+            } else {
+              setDraftTranscript(transcript);
+              setShowTranscriptModal(true);
+            }
           }}
           activeOpacity={0.7}
         >
           <Edit2 size={16} color="#0284C7" />
-          <Text style={styles.editLinkText}>Chỉnh lại</Text>
+          <Text style={styles.editLinkText}>Chỉnh lại câu / món đồ</Text>
         </TouchableOpacity>
 
         {/* Bottom Actions Row */}
         <View style={styles.actionButtonsRow}>
           <TouchableOpacity
             style={styles.reRecordBtn}
-            onPress={() => {
-              Alert.alert('Ghi âm lại', 'Đang lắng nghe giọng nói của bạn...');
-            }}
+            onPress={handleToggleMic}
             activeOpacity={0.7}
+            disabled={isAnalyzing}
           >
             <RotateCcw size={18} color={navyColor} />
-            <Text style={styles.reRecordText}>Nói lại</Text>
+            <Text style={styles.reRecordText}>
+              {recorderState.isRecording ? 'Dừng ghi' : 'Nói lại'}
+            </Text>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={styles.confirmBtn}
+            style={[styles.confirmBtn, items.length === 0 && { opacity: 0.55 }]}
             onPress={handleConfirmAll}
             activeOpacity={0.8}
           >
@@ -354,6 +510,37 @@ export default function VoiceInputScreen() {
           </TouchableOpacity>
         </View>
       </ScrollView>
+
+      {/* Edit transcript modal */}
+      <Modal transparent animationType="fade" visible={showTranscriptModal}>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>Chỉnh sửa câu nói tiếng Việt</Text>
+            <TextInput
+              style={[styles.modalInput, { minHeight: 80, textAlignVertical: 'top' }]}
+              value={draftTranscript}
+              onChangeText={setDraftTranscript}
+              multiline
+              placeholder="VD: Nhà vừa mua hai hộp sữa, một chai dầu ăn và ba cuộn giấy vệ sinh"
+              placeholderTextColor={textMutedColor}
+            />
+            <View style={styles.modalBtnRow}>
+              <TouchableOpacity
+                style={styles.modalCancelBtn}
+                onPress={() => setShowTranscriptModal(false)}
+              >
+                <Text style={styles.modalCancelText}>Hủy</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.modalSaveBtn}
+                onPress={handleParseDraftTranscript}
+              >
+                <Text style={styles.modalSaveText}>Phân tích món</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
 
       {/* Quick edit item modal */}
       {editingItem && (
@@ -368,6 +555,14 @@ export default function VoiceInputScreen() {
                   setEditingItem({ ...editingItem, name: text })
                 }
                 placeholder="Tên sản phẩm"
+              />
+              <TextInput
+                style={styles.modalInput}
+                value={editingItem.location}
+                onChangeText={(text) =>
+                  setEditingItem({ ...editingItem, location: text })
+                }
+                placeholder="Vị trí (VD: Tủ lạnh, Nhà bếp)"
               />
               <View style={styles.modalBtnRow}>
                 <TouchableOpacity
@@ -402,49 +597,6 @@ const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: '#FAF9F6',
-  },
-  topBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.xs,
-    paddingBottom: spacing.sm,
-  },
-  logoRow: {
-    flexDirection: 'column',
-  },
-  logoHami: {
-    fontSize: 22,
-    fontWeight: '900',
-    color: '#0F2942',
-    letterSpacing: -0.5,
-  },
-  logoSub: {
-    fontSize: 11,
-    color: '#64748B',
-    fontWeight: '500',
-    marginTop: -2,
-  },
-  bellButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-    ...shadows.sm,
-  },
-  bellDot: {
-    position: 'absolute',
-    top: 9,
-    right: 9,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: primaryColor,
-    borderWidth: 1.5,
-    borderColor: '#FFFFFF',
   },
   scrollView: {
     flex: 1,
@@ -483,7 +635,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    marginVertical: spacing.md,
+    marginTop: spacing.sm,
+    marginBottom: spacing.xs,
     gap: spacing.lg,
   },
   soundwaveGroup: {
@@ -502,16 +655,28 @@ const styles = StyleSheet.create({
   },
   micBadge: {
     position: 'absolute',
-    bottom: -6,
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    bottom: 4,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
     backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 2,
     borderColor: '#FFF0E5',
     ...shadows.sm,
+    zIndex: 10,
+  },
+  micBadgeActive: {
+    backgroundColor: '#EF4444',
+    borderColor: '#FECACA',
+  },
+  micHintText: {
+    textAlign: 'center',
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#0284C7',
+    marginBottom: spacing.md,
   },
   transcriptCard: {
     flexDirection: 'row',
@@ -550,6 +715,22 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: navyColor,
   },
+  emptyItemsCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    padding: spacing.lg,
+    borderWidth: 1.5,
+    borderColor: '#E2EDF7',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: spacing.sm,
+  },
+  emptyItemsText: {
+    fontSize: 13,
+    color: textMutedColor,
+    textAlign: 'center',
+    lineHeight: 19,
+  },
   itemsList: {
     gap: spacing.sm,
     marginBottom: spacing.sm,
@@ -565,11 +746,16 @@ const styles = StyleSheet.create({
     ...shadows.sm,
   },
   thumbnailWrapper: {
-    width: 90,
-    height: 60,
+    width: 84,
+    height: 58,
     borderRadius: 12,
     overflow: 'hidden',
     marginRight: spacing.md,
+    backgroundColor: '#F1F5F9',
+  },
+  realProductThumb: {
+    width: '100%',
+    height: '100%',
   },
   itemInfo: {
     flex: 1,

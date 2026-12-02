@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   View,
   Text,
@@ -7,12 +7,16 @@ import {
   ScrollView,
   TextInput,
   Alert,
+  Image,
+  ActivityIndicator,
+  Linking,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { CameraView, useCameraPermissions } from 'expo-camera';
+import * as ImagePicker from 'expo-image-picker';
 import {
   ArrowLeft,
-  Bell,
   Check,
   Package,
   Tag,
@@ -22,56 +26,197 @@ import {
   Coins,
   Camera,
   ChevronRight,
+  Image as ImageIcon,
+  Sparkles,
 } from 'lucide-react-native';
-import Svg, { Path, Rect, Circle, Defs, LinearGradient as SvgLinearGradient, Stop } from 'react-native-svg';
-import { colors, typography, spacing, radius, shadows } from '../../src/theme/tokens';
+import Svg, { Path } from 'react-native-svg';
+import { colors, spacing, radius, shadows } from '../../src/theme/tokens';
 import { HamiHeader } from '../../src/components/common/HamiHeader';
 import { Mascot } from '../../src/components/mascot/MascotRegistry';
-import { useInventory } from '../../src/context/InventoryContext';
+import { useInventory, InventoryCategory } from '../../src/context/InventoryContext';
 import { useHousehold } from '../../src/context/HouseholdContext';
+import { geminiAiService } from '../../src/services';
 
 const primaryColor = colors.primary.DEFAULT;
 const navyColor = colors.navy[900];
 const textMutedColor = colors.text.muted;
 
+const CONDITIONS = ['Đang dùng tốt', 'Mới mua', 'Cần vệ sinh / kiểm tra'];
+
 export default function ImageRecognitionScreen() {
   const router = useRouter();
   const { addItem } = useInventory();
   const { areas } = useHousehold();
+  const cameraRef = useRef<CameraView>(null);
 
-  // Editable fields from recognition
-  const [productName, setProductName] = useState('Nồi chiên không dầu');
-  const [brand, setBrand] = useState('Philips');
-  const [location, setLocation] = useState(areas[0] || 'Nhà bếp');
+  const [permission, requestPermission] = useCameraPermissions();
+  const [cameraReady, setCameraReady] = useState(false);
+
+  // Real captured/selected image & AI analyzing state
+  const [photoUri, setPhotoUri] = useState<string | null>(null);
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [hasRecognized, setHasRecognized] = useState(false);
+
+  // Editable fields auto-filled by AI Vision
+  const [productName, setProductName] = useState('');
+  const [brand, setBrand] = useState('');
+  const [category, setCategory] = useState<InventoryCategory>('devices');
+  const [categoryLabel, setCategoryLabel] = useState('Thiết bị');
+  const [location, setLocation] = useState(areas[0] || 'Phòng khách');
   const [condition, setCondition] = useState('Đang dùng tốt');
-  const [purchaseDate, setPurchaseDate] = useState('10/11/2026');
-  const [price, setPrice] = useState('1.890.000');
+  const [purchaseDate, setPurchaseDate] = useState(
+    new Date().toLocaleDateString('vi-VN')
+  );
+  const [price, setPrice] = useState('');
 
-  // Location selector state
+  // Pickers
   const [showLocationPicker, setShowLocationPicker] = useState(false);
+  const [showConditionPicker, setShowConditionPicker] = useState(false);
+
+  const runAiVisionRecognition = async (uri: string, base64?: string | null) => {
+    setPhotoUri(uri);
+    setHasRecognized(false);
+
+    if (!base64) {
+      Alert.alert('Lỗi ảnh', 'Không lấy được dữ liệu ảnh. Bạn có thể tự điền thông tin bên dưới.');
+      return;
+    }
+
+    setIsAnalyzing(true);
+    try {
+      const result = await geminiAiService.recognizeObjectImage(base64, 'image/jpeg');
+      setProductName(result.productName);
+      setBrand(result.brand);
+      setCategory(result.category);
+      setCategoryLabel(result.categoryLabel);
+      setLocation(result.location);
+      setCondition(result.condition);
+      setPrice(
+        result.estimatedPrice > 0
+          ? result.estimatedPrice.toLocaleString('vi-VN')
+          : ''
+      );
+      setHasRecognized(true);
+    } catch (err: any) {
+      if (err?.message === 'MISSING_GEMINI_API_KEY') {
+        Alert.alert(
+          'Ảnh thật đã sẵn sàng!',
+          'Chưa tìm thấy EXPO_PUBLIC_GEMINI_API_KEY trong .env nên HAMI chưa thể tự động gọi AI Vision. Bạn hãy nhập thông tin đồ vật bên dưới để lưu vào kho nhé.'
+        );
+      } else {
+        Alert.alert(
+          'Chưa nhận diện tự động được',
+          'Bạn có thể chụp lại góc sáng hơn hoặc điền trực tiếp thông tin bên dưới.'
+        );
+      }
+    } finally {
+      setIsAnalyzing(false);
+    }
+  };
+
+  const handleCapturePhoto = async () => {
+    if (isAnalyzing) return;
+
+    if (!permission?.granted) {
+      const res = await requestPermission();
+      if (!res.granted) {
+        Alert.alert(
+          'Cần quyền Camera',
+          'Vui lòng cấp quyền Camera để chụp ảnh đồ vật thực tế.',
+          [
+            { text: 'Đóng', style: 'cancel' },
+            { text: 'Mở Cài đặt', onPress: () => Linking.openSettings() },
+          ]
+        );
+        return;
+      }
+    }
+
+    if (!cameraRef.current || !cameraReady) {
+      // Fallback to native ImagePicker camera if inline viewfinder not ready
+      const camRes = await ImagePicker.launchCameraAsync({
+        mediaTypes: ['images'],
+        quality: 0.75,
+        base64: true,
+      });
+      if (!camRes.canceled && camRes.assets?.[0]) {
+        await runAiVisionRecognition(camRes.assets[0].uri, camRes.assets[0].base64);
+      }
+      return;
+    }
+
+    try {
+      const photo = await cameraRef.current.takePictureAsync({
+        quality: 0.75,
+        base64: true,
+      });
+      if (photo?.uri) {
+        await runAiVisionRecognition(photo.uri, photo.base64);
+      }
+    } catch {
+      Alert.alert('Lỗi chụp ảnh', 'Không thể chụp ảnh. Hãy thử lại hoặc chọn ảnh từ thư viện.');
+    }
+  };
+
+  const handlePickFromGallery = async () => {
+    if (isAnalyzing) return;
+
+    const libPerm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!libPerm.granted) {
+      Alert.alert(
+        'Cần quyền Thư viện ảnh',
+        'HAMI cần quyền truy cập thư viện ảnh để chọn ảnh đồ dùng.',
+        [
+          { text: 'Đóng', style: 'cancel' },
+          { text: 'Mở Cài đặt', onPress: () => Linking.openSettings() },
+        ]
+      );
+      return;
+    }
+
+    const res = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsEditing: true,
+      quality: 0.75,
+      base64: true,
+    });
+
+    if (!res.canceled && res.assets?.[0]) {
+      await runAiVisionRecognition(res.assets[0].uri, res.assets[0].base64);
+    }
+  };
 
   const handleConfirm = () => {
+    if (!productName.trim()) {
+      Alert.alert('Thiếu tên đồ vật', 'Hãy chụp/chọn ảnh hoặc nhập Loại đồ trước khi lưu.');
+      return;
+    }
+
     const numericPrice = parseInt(price.replace(/\D/g, ''), 10) || 0;
     addItem({
-      name: productName,
-      category: 'devices',
-      categoryLabel: 'Thiết bị',
+      name: brand.trim() && brand !== 'Chưa rõ' && brand !== 'Không rõ'
+        ? `${productName.trim()} (${brand.trim()})`
+        : productName.trim(),
+      category,
+      categoryLabel,
       quantity: 1,
-      unit: 'Chiếc',
+      unit: category === 'food' ? 'Món' : 'Chiếc',
       location,
-      purchaseDate: purchaseDate || '10/11/2026',
+      purchaseDate: purchaseDate || new Date().toLocaleDateString('vi-VN'),
       price: numericPrice,
       isLowStock: false,
       isExpiringSoon: false,
+      image: photoUri || undefined,
+      notes: `Tình trạng: ${condition}`,
     });
 
     Alert.alert(
       'Thành công! 🎉',
-      `Đã thêm "${productName}" vào vị trí ${location} trong kho gia đình.`,
+      `Đã thêm "${productName.trim()}" vào vị trí ${location} trong kho gia đình.`,
       [
         {
           text: 'Xem kho đồ',
-          onPress: () => router.push('/(tabs)/inventory'),
+          onPress: () => router.replace('/(tabs)/inventory'),
         },
       ]
     );
@@ -103,7 +248,6 @@ export default function ImageRecognitionScreen() {
           </TouchableOpacity>
           <View style={styles.titleWrapper}>
             <Text style={styles.pageTitle}>Nhận diện đồ bằng ảnh</Text>
-            {/* Orange brush underline */}
             <Svg width={180} height={8} viewBox="0 0 180 8" style={styles.brushUnderline}>
               <Path
                 d="M3 5 Q 90 2, 177 4"
@@ -116,90 +260,113 @@ export default function ImageRecognitionScreen() {
           </View>
         </View>
 
-        {/* Viewfinder with Photo & Glowing Orange Corner Brackets */}
+        {/* Real Camera / Real Captured Photo Viewfinder */}
         <View style={styles.viewfinderCard}>
-          {/* Simulated Air Fryer Realistic Artwork */}
           <View style={styles.photoContainer}>
-            <Svg width="100%" height={210} viewBox="0 0 320 210">
-              <Defs>
-                <SvgLinearGradient id="bgWall" x1="0" y1="0" x2="0" y2="1">
-                  <Stop offset="0%" stopColor="#F5F2EB" />
-                  <Stop offset="100%" stopColor="#E8E2D5" />
-                </SvgLinearGradient>
-                <SvgLinearGradient id="counterTop" x1="0" y1="0" x2="0" y2="1">
-                  <Stop offset="0%" stopColor="#D9C9B4" />
-                  <Stop offset="100%" stopColor="#C4B29B" />
-                </SvgLinearGradient>
-                <SvgLinearGradient id="fryerBody" x1="0" y1="0" x2="1" y2="1">
-                  <Stop offset="0%" stopColor="#2D3139" />
-                  <Stop offset="50%" stopColor="#1A1D24" />
-                  <Stop offset="100%" stopColor="#0B0D11" />
-                </SvgLinearGradient>
-                <SvgLinearGradient id="metalHandle" x1="0" y1="0" x2="1" y2="0">
-                  <Stop offset="0%" stopColor="#E2E8F0" />
-                  <Stop offset="50%" stopColor="#CBD5E1" />
-                  <Stop offset="100%" stopColor="#94A3B8" />
-                </SvgLinearGradient>
-              </Defs>
+            {photoUri ? (
+              <Image
+                source={{ uri: photoUri }}
+                style={StyleSheet.absoluteFill}
+                resizeMode="cover"
+              />
+            ) : permission?.granted ? (
+              <CameraView
+                ref={cameraRef}
+                style={StyleSheet.absoluteFill}
+                facing="back"
+                onCameraReady={() => setCameraReady(true)}
+              />
+            ) : (
+              <View style={styles.permissionFallback}>
+                <Camera size={34} color={primaryColor} />
+                <Text style={styles.permissionText}>
+                  {!permission
+                    ? 'Đang kiểm tra quyền Camera...'
+                    : 'Cấp quyền Camera để chụp ảnh đồ vật thực tế'}
+                </Text>
+                {permission && (
+                  <TouchableOpacity
+                    style={styles.grantBtn}
+                    onPress={() =>
+                      permission.canAskAgain ? requestPermission() : Linking.openSettings()
+                    }
+                  >
+                    <Text style={styles.grantBtnText}>
+                      {permission.canAskAgain ? 'Bật Camera' : 'Mở Cài đặt'}
+                    </Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            )}
 
-              {/* Background wall & counter */}
-              <Rect x="0" y="0" width="320" height="150" fill="url(#bgWall)" />
-              <Rect x="0" y="150" width="320" height="60" fill="url(#counterTop)" />
+            {/* Glowing Orange Corner Brackets */}
+            <View style={[styles.cornerBracket, styles.bracketTL]} pointerEvents="none" />
+            <View style={[styles.cornerBracket, styles.bracketTR]} pointerEvents="none" />
+            <View style={[styles.cornerBracket, styles.bracketBL]} pointerEvents="none" />
+            <View style={[styles.cornerBracket, styles.bracketBR]} pointerEvents="none" />
 
-              {/* Plant bowl on left */}
-              <Circle cx="45" cy="140" r="22" fill="#E2DAC9" />
-              <Circle cx="38" cy="128" r="9" fill="#84CC16" />
-              <Circle cx="52" cy="129" r="8" fill="#A3E635" />
-              <Circle cx="45" cy="123" r="7" fill="#65A30D" />
+            {/* Analyzing Overlay */}
+            {isAnalyzing && (
+              <View style={styles.analyzingOverlay}>
+                <ActivityIndicator size="large" color={primaryColor} />
+                <Text style={styles.analyzingText}>HAMI AI đang phân tích ảnh...</Text>
+              </View>
+            )}
+          </View>
 
-              {/* Wooden cutting boards on right */}
-              <Rect x="260" y="70" width="40" height="90" rx="8" fill="#B98B58" />
-              <Rect x="248" y="90" width="36" height="70" rx="6" fill="#D3A573" />
-              <Rect x="235" y="148" width="60" height="14" rx="3" fill="#E2D4C0" />
+          {/* Direct Camera / Gallery Controls Bar */}
+          <View style={styles.cameraToolbar}>
+            <TouchableOpacity
+              style={styles.toolbarBtnPrimary}
+              onPress={photoUri ? () => setPhotoUri(null) : handleCapturePhoto}
+              disabled={isAnalyzing}
+            >
+              <Camera size={16} color="#FFFFFF" />
+              <Text style={styles.toolbarBtnPrimaryText}>
+                {photoUri ? 'Mở Camera chụp mới' : 'Chụp ảnh nhận diện'}
+              </Text>
+            </TouchableOpacity>
 
-              {/* Air Fryer Main Body */}
-              <Rect x="110" y="50" width="100" height="105" rx="28" fill="url(#fryerBody)" />
-              {/* Top digital control panel */}
-              <Circle cx="160" cy="72" r="14" fill="#0F172A" stroke="#475569" strokeWidth="1.5" />
-              <Circle cx="160" cy="72" r="7" fill="#FF7A1A" opacity="0.8" />
-              <Circle cx="142" cy="72" r="2" fill="#94A3B8" />
-              <Circle cx="142" cy="67" r="2" fill="#94A3B8" />
-              <Circle cx="142" cy="77" r="2" fill="#94A3B8" />
-              <Circle cx="178" cy="72" r="2" fill="#94A3B8" />
-              <Circle cx="178" cy="67" r="2" fill="#94A3B8" />
-              <Circle cx="178" cy="77" r="2" fill="#94A3B8" />
-
-              {/* Handle */}
-              <Rect x="153" y="98" width="14" height="42" rx="4" fill="url(#metalHandle)" />
-              {/* Basket line */}
-              <Path d="M 115 95 Q 160 98, 205 95" stroke="#334155" strokeWidth="2" fill="none" />
-            </Svg>
-
-            {/* Glowing Orange Corner Brackets ⌜ ⌝ ⌞ ⌟ */}
-            <View style={[styles.cornerBracket, styles.bracketTL]} />
-            <View style={[styles.cornerBracket, styles.bracketTR]} />
-            <View style={[styles.cornerBracket, styles.bracketBL]} />
-            <View style={[styles.cornerBracket, styles.bracketBR]} />
+            <TouchableOpacity
+              style={styles.toolbarBtnSecondary}
+              onPress={handlePickFromGallery}
+              disabled={isAnalyzing}
+            >
+              <ImageIcon size={16} color={navyColor} />
+              <Text style={styles.toolbarBtnSecondaryText}>Thư viện</Text>
+            </TouchableOpacity>
           </View>
         </View>
 
-        {/* Badge "HAMI đã nhận diện" with rays */}
+        {/* Recognition Status Badge */}
         <View style={styles.recognizedBadgeContainer}>
-          <View style={styles.recognizedBadge}>
-            <View style={styles.checkCircle}>
-              <Check size={14} color="#FFFFFF" strokeWidth={3} />
+          {hasRecognized ? (
+            <>
+              <View style={styles.recognizedBadge}>
+                <View style={styles.checkCircle}>
+                  <Check size={14} color="#FFFFFF" strokeWidth={3} />
+                </View>
+                <Text style={styles.recognizedText}>HAMI đã nhận diện từ ảnh</Text>
+              </View>
+              <Svg width={20} height={18} viewBox="0 0 20 18" style={styles.raySvg}>
+                <Path d="M4 14 L1 16" stroke={primaryColor} strokeWidth={2.5} strokeLinecap="round" />
+                <Path d="M9 8 L9 4" stroke={primaryColor} strokeWidth={2.5} strokeLinecap="round" />
+                <Path d="M15 12 L18 10" stroke={primaryColor} strokeWidth={2.5} strokeLinecap="round" />
+              </Svg>
+            </>
+          ) : (
+            <View style={styles.pendingBadge}>
+              <Sparkles size={14} color={primaryColor} />
+              <Text style={styles.pendingText}>
+                {photoUri
+                  ? 'Kiểm tra hoặc chỉnh sửa thông tin bên dưới'
+                  : 'Hướng camera vào đồ vật và bấm Chụp ảnh'}
+              </Text>
             </View>
-            <Text style={styles.recognizedText}>HAMI đã nhận diện</Text>
-          </View>
-          {/* Fun little orange rays */}
-          <Svg width={20} height={18} viewBox="0 0 20 18" style={styles.raySvg}>
-            <Path d="M4 14 L1 16" stroke={primaryColor} strokeWidth={2.5} strokeLinecap="round" />
-            <Path d="M9 8 L9 4" stroke={primaryColor} strokeWidth={2.5} strokeLinecap="round" />
-            <Path d="M15 12 L18 10" stroke={primaryColor} strokeWidth={2.5} strokeLinecap="round" />
-          </Svg>
+          )}
         </View>
 
-        {/* Info Card (White with structured rows) */}
+        {/* Info Card (Editable Fields) */}
         <View style={styles.infoCard}>
           {/* Row 1: Loại đồ */}
           <View style={styles.infoRow}>
@@ -214,7 +381,7 @@ export default function ImageRecognitionScreen() {
                 style={styles.rowInput}
                 value={productName}
                 onChangeText={setProductName}
-                placeholder="Tên sản phẩm"
+                placeholder="VD: Nồi chiên không dầu"
                 placeholderTextColor={textMutedColor}
               />
               <ChevronRight size={18} color={primaryColor} />
@@ -236,7 +403,7 @@ export default function ImageRecognitionScreen() {
                 style={styles.rowInput}
                 value={brand}
                 onChangeText={setBrand}
-                placeholder="Chưa xác định"
+                placeholder="VD: Philips, Sony..."
                 placeholderTextColor={textMutedColor}
               />
               <ChevronRight size={18} color={primaryColor} />
@@ -263,7 +430,6 @@ export default function ImageRecognitionScreen() {
             </View>
           </TouchableOpacity>
 
-          {/* Location picker accordion */}
           {showLocationPicker && (
             <View style={styles.pickerBox}>
               {areas.map((area) => (
@@ -295,7 +461,11 @@ export default function ImageRecognitionScreen() {
           <View style={styles.divider} />
 
           {/* Row 4: Tình trạng */}
-          <View style={styles.infoRow}>
+          <TouchableOpacity
+            style={styles.infoRow}
+            onPress={() => setShowConditionPicker(!showConditionPicker)}
+            activeOpacity={0.7}
+          >
             <View style={styles.rowLeft}>
               <View style={[styles.rowIconCircle, { backgroundColor: '#EBF8F2' }]}>
                 <Activity size={18} color="#16A34A" />
@@ -309,11 +479,39 @@ export default function ImageRecognitionScreen() {
               </View>
               <ChevronRight size={18} color={primaryColor} />
             </View>
-          </View>
+          </TouchableOpacity>
+
+          {showConditionPicker && (
+            <View style={styles.pickerBox}>
+              {CONDITIONS.map((cond) => (
+                <TouchableOpacity
+                  key={cond}
+                  style={[
+                    styles.pickerOption,
+                    condition === cond && styles.pickerOptionActive,
+                  ]}
+                  onPress={() => {
+                    setCondition(cond);
+                    setShowConditionPicker(false);
+                  }}
+                >
+                  <Text
+                    style={[
+                      styles.pickerOptionText,
+                      condition === cond && styles.pickerOptionTextActive,
+                    ]}
+                  >
+                    {cond}
+                  </Text>
+                  {condition === cond && <Check size={16} color={primaryColor} />}
+                </TouchableOpacity>
+              ))}
+            </View>
+          )}
 
           <View style={styles.divider} />
 
-          {/* Row 5: Ngày mua (tùy chọn) */}
+          {/* Row 5: Ngày mua */}
           <View style={styles.infoRow}>
             <View style={styles.rowLeft}>
               <View style={[styles.rowIconCircle, { backgroundColor: '#E8F2FA' }]}>
@@ -326,7 +524,7 @@ export default function ImageRecognitionScreen() {
                 style={styles.inputSmall}
                 value={purchaseDate}
                 onChangeText={setPurchaseDate}
-                placeholder="Chọn ngày"
+                placeholder="DD/MM/YYYY"
                 placeholderTextColor={textMutedColor}
               />
               <Calendar size={16} color={textMutedColor} />
@@ -335,7 +533,7 @@ export default function ImageRecognitionScreen() {
 
           <View style={styles.divider} />
 
-          {/* Row 6: Giá mua (tùy chọn) */}
+          {/* Row 6: Giá mua */}
           <View style={styles.infoRow}>
             <View style={styles.rowLeft}>
               <View style={[styles.rowIconCircle, { backgroundColor: '#E8F2FA' }]}>
@@ -349,7 +547,7 @@ export default function ImageRecognitionScreen() {
                 value={price}
                 onChangeText={setPrice}
                 keyboardType="numeric"
-                placeholder="Nhập giá mua"
+                placeholder="VD: 1.890.000"
                 placeholderTextColor={textMutedColor}
               />
               <Text style={styles.currencySuffix}>đ</Text>
@@ -362,7 +560,7 @@ export default function ImageRecognitionScreen() {
           <Mascot name="curious" size={60} style={styles.tipMascot} />
           <View style={styles.tipTextCol}>
             <Text style={styles.tipText}>
-              Bạn có thể chụp nhãn phía sau để nhận diện model.
+              Chụp rõ mặt trước sản phẩm hoặc tem nhãn để HAMI nhận diện chính xác hơn.
             </Text>
           </View>
         </View>
@@ -371,7 +569,10 @@ export default function ImageRecognitionScreen() {
         <View style={styles.actionButtonsRow}>
           <TouchableOpacity
             style={styles.retakeBtn}
-            onPress={() => router.push('/inventory/add-methods')}
+            onPress={() => {
+              setPhotoUri(null);
+              setHasRecognized(false);
+            }}
             activeOpacity={0.7}
           >
             <Camera size={18} color={navyColor} />
@@ -383,7 +584,7 @@ export default function ImageRecognitionScreen() {
             onPress={handleConfirm}
             activeOpacity={0.8}
           >
-            <Text style={styles.continueBtnText}>Tiếp tục</Text>
+            <Text style={styles.continueBtnText}>Lưu vào kho</Text>
             <Text style={styles.arrowIcon}>→</Text>
           </TouchableOpacity>
         </View>
@@ -396,49 +597,6 @@ const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: '#FAF9F6',
-  },
-  topBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.xs,
-    paddingBottom: spacing.sm,
-  },
-  logoRow: {
-    flexDirection: 'column',
-  },
-  logoHami: {
-    fontSize: 22,
-    fontWeight: '900',
-    color: '#0F2942',
-    letterSpacing: -0.5,
-  },
-  logoSub: {
-    fontSize: 11,
-    color: '#64748B',
-    fontWeight: '500',
-    marginTop: -2,
-  },
-  bellButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-    ...shadows.sm,
-  },
-  bellDot: {
-    position: 'absolute',
-    top: 9,
-    right: 9,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: primaryColor,
-    borderWidth: 1.5,
-    borderColor: '#FFFFFF',
   },
   scrollView: {
     flex: 1,
@@ -484,9 +642,86 @@ const styles = StyleSheet.create({
   },
   photoContainer: {
     position: 'relative',
-    height: 210,
+    height: 230,
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: '#0F243D',
+  },
+  permissionFallback: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+    gap: 10,
+  },
+  permissionText: {
+    color: '#E2E8F0',
+    fontSize: 13,
+    fontWeight: '600',
+    textAlign: 'center',
+  },
+  grantBtn: {
+    backgroundColor: primaryColor,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 16,
+  },
+  grantBtnText: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+    fontSize: 13,
+  },
+  analyzingOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(15, 41, 66, 0.72)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 10,
+  },
+  analyzingText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  cameraToolbar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 10,
+    gap: 8,
+    backgroundColor: '#FFFFFF',
+  },
+  toolbarBtnPrimary: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: primaryColor,
+    paddingVertical: 10,
+    borderRadius: 12,
+  },
+  toolbarBtnPrimaryText: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+    fontSize: 13,
+  },
+  toolbarBtnSecondary: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: '#F0F6FB',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 12,
+  },
+  toolbarBtnSecondaryText: {
+    color: navyColor,
+    fontWeight: '700',
+    fontSize: 13,
   },
   cornerBracket: {
     position: 'absolute',
@@ -495,29 +730,29 @@ const styles = StyleSheet.create({
     borderColor: '#FF7A1A',
   },
   bracketTL: {
-    top: 25,
-    left: 85,
+    top: 16,
+    left: 24,
     borderTopWidth: 4,
     borderLeftWidth: 4,
     borderTopLeftRadius: 8,
   },
   bracketTR: {
-    top: 25,
-    right: 85,
+    top: 16,
+    right: 24,
     borderTopWidth: 4,
     borderRightWidth: 4,
     borderTopRightRadius: 8,
   },
   bracketBL: {
-    bottom: 25,
-    left: 85,
+    bottom: 16,
+    left: 24,
     borderBottomWidth: 4,
     borderLeftWidth: 4,
     borderBottomLeftRadius: 8,
   },
   bracketBR: {
-    bottom: 25,
-    right: 85,
+    bottom: 16,
+    right: 24,
     borderBottomWidth: 4,
     borderRightWidth: 4,
     borderBottomRightRadius: 8,
@@ -549,6 +784,20 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '700',
     color: '#16A34A',
+  },
+  pendingBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFF4E8',
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 20,
+    gap: 6,
+  },
+  pendingText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: navyColor,
   },
   raySvg: {
     marginLeft: 4,
@@ -597,7 +846,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: navyColor,
     textAlign: 'right',
-    minWidth: 120,
+    minWidth: 130,
     paddingVertical: 0,
   },
   rowValueText: {

@@ -8,9 +8,12 @@ import {
   TextInput,
   Switch,
   Alert,
+  Image,
+  Linking,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import * as ImagePicker from 'expo-image-picker';
 import {
   ArrowLeft,
   Tag,
@@ -28,11 +31,13 @@ import {
   FileText,
   Check,
 } from 'lucide-react-native';
-import Svg, { Path, Rect, Circle, Defs, LinearGradient as SvgLinearGradient, Stop } from 'react-native-svg';
+import Svg, { Path } from 'react-native-svg';
 import { colors, typography, spacing, radius, shadows } from '../../src/theme/tokens';
 import { Mascot } from '../../src/components/mascot/MascotRegistry';
 import { useInventory, InventoryCategory } from '../../src/context/InventoryContext';
 import { useHousehold } from '../../src/context/HouseholdContext';
+
+const DEFAULT_PRODUCT_PHOTO = require('../../assets/images/item-dishsoap.jpg');
 
 const primaryColor = colors.primary.DEFAULT;
 const navyColor = colors.navy[900];
@@ -53,28 +58,87 @@ export default function ManualEntryScreen() {
   const { areas } = useHousehold();
 
   // Form states
-  const [productName, setProductName] = useState('Nước rửa chén');
+  const [photoUri, setPhotoUri] = useState<string | null>(null);
+  const [productName, setProductName] = useState('');
   const [category, setCategory] = useState<{ label: string; value: InventoryCategory }>(
     CATEGORIES[0]
   );
-  const [quantity, setQuantity] = useState(2);
+  const [quantity, setQuantity] = useState(1);
   const [unit, setUnit] = useState('Chai');
   const [location, setLocation] = useState(areas[0] || 'Nhà bếp');
-  const [purchaseDate, setPurchaseDate] = useState('09/11/2026');
+  const [purchaseDate, setPurchaseDate] = useState(
+    new Date().toLocaleDateString('vi-VN')
+  );
   const [remindLowStock, setRemindLowStock] = useState(true);
 
   // Additional info collapsible
   const [isExpanded, setIsExpanded] = useState(false);
-  const [price, setPrice] = useState('42.000');
-  const [brand, setBrand] = useState('Sunlight');
-  const [notes, setNotes] = useState('Hương chanh tự nhiên, kháng khuẩn');
+  const [price, setPrice] = useState('');
+  const [brand, setBrand] = useState('');
+  const [notes, setNotes] = useState('');
 
   // Dropdown toggles
   const [openDropdown, setOpenDropdown] = useState<'category' | 'unit' | 'location' | null>(null);
 
+  const handleTakeCameraPhoto = async () => {
+    const camPerm = await ImagePicker.requestCameraPermissionsAsync();
+    if (!camPerm.granted) {
+      Alert.alert(
+        'Cần quyền Camera',
+        'HAMI cần quyền truy cập Camera để chụp ảnh sản phẩm.',
+        [
+          { text: 'Đóng', style: 'cancel' },
+          { text: 'Mở Cài đặt', onPress: () => Linking.openSettings() },
+        ]
+      );
+      return;
+    }
+
+    const res = await ImagePicker.launchCameraAsync({
+      mediaTypes: ['images'],
+      allowsEditing: true,
+      quality: 0.75,
+    });
+    if (!res.canceled && res.assets?.[0]?.uri) {
+      setPhotoUri(res.assets[0].uri);
+    }
+  };
+
+  const handlePickGalleryPhoto = async () => {
+    const libPerm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!libPerm.granted) {
+      Alert.alert(
+        'Cần quyền Thư viện ảnh',
+        'HAMI cần quyền truy cập Thư viện ảnh để chọn ảnh sản phẩm.',
+        [
+          { text: 'Đóng', style: 'cancel' },
+          { text: 'Mở Cài đặt', onPress: () => Linking.openSettings() },
+        ]
+      );
+      return;
+    }
+
+    const res = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsEditing: true,
+      quality: 0.75,
+    });
+    if (!res.canceled && res.assets?.[0]?.uri) {
+      setPhotoUri(res.assets[0].uri);
+    }
+  };
+
+  const handleOpenPhotoPicker = () => {
+    Alert.alert('Thêm ảnh sản phẩm', 'Chọn nguồn ảnh thật cho món đồ của bạn:', [
+      { text: 'Chụp ảnh (Camera)', onPress: handleTakeCameraPhoto },
+      { text: 'Chọn từ thư viện', onPress: handlePickGalleryPhoto },
+      { text: 'Hủy', style: 'cancel' },
+    ]);
+  };
+
   const handleConfirm = () => {
     if (!productName.trim()) {
-      Alert.alert('Lỗi', 'Vui lòng nhập tên sản phẩm.');
+      Alert.alert('Thiếu tên sản phẩm', 'Vui lòng nhập tên sản phẩm trước khi lưu vào kho.');
       return;
     }
 
@@ -87,19 +151,21 @@ export default function ManualEntryScreen() {
       quantity,
       unit,
       location,
-      purchaseDate: purchaseDate || '09/11/2026',
+      purchaseDate: purchaseDate || new Date().toLocaleDateString('vi-VN'),
       price: numericPrice,
       isLowStock: remindLowStock,
       isExpiringSoon: false,
+      image: photoUri || undefined,
+      notes: [brand.trim(), notes.trim()].filter(Boolean).join(' - ') || undefined,
     });
 
     Alert.alert(
       'Thành công! 🎉',
-      `Đã thêm "${productName}" vào kho gia đình.`,
+      `Đã thêm "${productName.trim()}" (${quantity} ${unit}) vào kho gia đình.`,
       [
         {
           text: 'Xem kho đồ',
-          onPress: () => router.push('/(tabs)/inventory'),
+          onPress: () => router.replace('/(tabs)/inventory'),
         },
       ]
     );
@@ -144,59 +210,33 @@ export default function ManualEntryScreen() {
           </View>
         </View>
 
-        {/* Photo Container Card with "Thêm ảnh" button */}
+        {/* Photo Container Card with Real Product Photo & "Thêm ảnh" button */}
         <View style={styles.photoContainerCard}>
-          {/* Simulated Dishwashing Liquid Artwork */}
-          <View style={styles.photoView}>
-            <Svg width="100%" height={160} viewBox="0 0 240 160">
-              <Defs>
-                <SvgLinearGradient id="windowBg" x1="0" y1="0" x2="0" y2="1">
-                  <Stop offset="0%" stopColor="#EFF6FF" />
-                  <Stop offset="100%" stopColor="#E2E8F0" />
-                </SvgLinearGradient>
-                <SvgLinearGradient id="dishSoap" x1="0" y1="0" x2="1" y2="0">
-                  <Stop offset="0%" stopColor="#4ADE80" />
-                  <Stop offset="50%" stopColor="#22C55E" />
-                  <Stop offset="100%" stopColor="#16A34A" />
-                </SvgLinearGradient>
-              </Defs>
-              <Rect width={240} height={160} fill="url(#windowBg)" />
-
-              {/* Plant in pot on left */}
-              <Rect x="25" y="80" width="35" height="35" rx="6" fill="#F8FAFC" stroke="#CBD5E1" strokeWidth={1} />
-              <Circle cx="35" cy="70" r="10" fill="#84CC16" />
-              <Circle cx="50" cy="72" r="12" fill="#65A30D" />
-
-              {/* Counter surface */}
-              <Rect x="0" y="115" width="240" height="45" fill="#CBD5E1" />
-
-              {/* Sponge on right */}
-              <Rect x="150" y="105" width="45" height="18" rx="3" fill="#FACC15" />
-              <Rect x="150" y="102" width="45" height="4" rx="2" fill="#15803D" />
-
-              {/* Soap bottle */}
-              <Rect x="100" y="32" width="20" height="12" rx="4" fill="#22C55E" />
-              <Rect x="106" y="24" width="8" height="8" rx="2" fill="#16A34A" />
-              {/* Bottle body */}
-              <Path
-                d="M 94 44 C 90 60, 85 90, 88 115 C 92 120, 128 120, 132 115 C 135 90, 130 60, 126 44 Z"
-                fill="url(#dishSoap)"
-                opacity="0.9"
-              />
-              {/* White label */}
-              <Circle cx="110" cy="85" r="14" fill="#FFFFFF" opacity="0.85" />
-              <Circle cx="110" cy="85" r="10" fill="#DCFCE7" />
-            </Svg>
-          </View>
+          <TouchableOpacity
+            style={styles.photoView}
+            onPress={handleOpenPhotoPicker}
+            activeOpacity={0.85}
+          >
+            <Image
+              source={photoUri ? { uri: photoUri } : DEFAULT_PRODUCT_PHOTO}
+              style={styles.realPhotoPreview}
+              resizeMode="cover"
+            />
+            {!photoUri && (
+              <View style={styles.photoHintOverlay}>
+                <Text style={styles.photoHintText}>Ảnh mẫu • Bấm để đổi</Text>
+              </View>
+            )}
+          </TouchableOpacity>
 
           {/* "Thêm ảnh" button */}
           <TouchableOpacity
             style={styles.addPhotoBtn}
-            onPress={() => Alert.alert('Đổi ảnh', 'Chọn ảnh từ thư viện hoặc chụp ảnh mới.')}
+            onPress={handleOpenPhotoPicker}
             activeOpacity={0.8}
           >
             <Camera size={18} color="#0284C7" />
-            <Text style={styles.addPhotoText}>Thêm ảnh</Text>
+            <Text style={styles.addPhotoText}>{photoUri ? 'Đổi ảnh' : 'Thêm ảnh'}</Text>
           </TouchableOpacity>
         </View>
 
@@ -601,6 +641,26 @@ const styles = StyleSheet.create({
     height: 120,
     borderRadius: 14,
     overflow: 'hidden',
+    position: 'relative',
+    backgroundColor: '#F1F5F9',
+  },
+  realPhotoPreview: {
+    width: '100%',
+    height: '100%',
+  },
+  photoHintOverlay: {
+    position: 'absolute',
+    bottom: 6,
+    left: 6,
+    backgroundColor: 'rgba(15, 41, 66, 0.72)',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+  },
+  photoHintText: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: '600',
   },
   addPhotoBtn: {
     flexDirection: 'row',

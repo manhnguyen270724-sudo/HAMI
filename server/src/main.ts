@@ -3,6 +3,28 @@ import { GuardPipeline } from './common/guards/guards';
 
 const PORT = process.env.PORT || 3000;
 
+async function callServerGemini(parts: any[]) {
+  const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+  if (!apiKey) {
+    throw { statusCode: 503, errorCode: 'MISSING_GEMINI_API_KEY', message: 'Server chưa cấu hình GEMINI_API_KEY.' };
+  }
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const resp = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      contents: [{ parts }],
+      generationConfig: { temperature: 0.2, responseMimeType: 'application/json' },
+    }),
+  });
+  if (!resp.ok) {
+    throw { statusCode: 502, errorCode: 'GEMINI_UPSTREAM_ERROR', message: 'Gemini API trả về lỗi.' };
+  }
+  const data: any = await resp.json();
+  const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+  return JSON.parse(rawText);
+}
+
 // Bộ nhớ giả lập máy chủ cho môi trường phát triển (In-Memory Repository)
 const db = {
   users: [
@@ -202,6 +224,30 @@ const server = http.createServer(async (req, res) => {
           ],
         },
       });
+    }
+    if (pathname === '/api/v1/inventory/receipt-ocr-base64' && method === 'POST') {
+      const body = await parseBody(req);
+      const parsed = await callServerGemini([
+        { text: 'Đọc hóa đơn và trả về JSON { merchantName, invoiceDate, totalAmount, detectedItems: [{ itemName, quantity, unitPrice, unit, category, location }] }' },
+        { inlineData: { mimeType: body.mimeType || 'image/jpeg', data: body.base64Data } },
+      ]);
+      return sendJson(res, 200, { success: true, data: parsed });
+    }
+    if (pathname === '/api/v1/inventory/recognize-image' && method === 'POST') {
+      const body = await parseBody(req);
+      const parsed = await callServerGemini([
+        { text: 'Nhận diện đồ dùng gia đình trong ảnh và trả về JSON { productName, brand, category, location, condition, estimatedPrice }' },
+        { inlineData: { mimeType: body.mimeType || 'image/jpeg', data: body.base64Data } },
+      ]);
+      return sendJson(res, 200, { success: true, data: parsed });
+    }
+    if (pathname === '/api/v1/inventory/voice-transcribe' && method === 'POST') {
+      const body = await parseBody(req);
+      const parsed = await callServerGemini([
+        { text: 'Nghe audio tiếng Việt và trả về JSON { transcript, items: [{ name, quantity, unit, category, location, price }] }' },
+        { inlineData: { mimeType: body.mimeType || 'audio/mp4', data: body.audioBase64 } },
+      ]);
+      return sendJson(res, 200, { success: true, data: parsed });
     }
 
     // -------------------------------------------------------------------------
