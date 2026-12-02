@@ -25,6 +25,7 @@ import {
 } from 'lucide-react-native';
 import Svg, { Path, Rect, Defs, LinearGradient as SvgLinearGradient, Stop } from 'react-native-svg';
 import { colors, spacing, radius, shadows } from '../../src/theme/tokens';
+import { HamiHeader } from '../../src/components/common/HamiHeader';
 import { Mascot } from '../../src/components/mascot/MascotRegistry';
 import { HamiAiOrb } from '../../src/components/ai/HamiAiOrb';
 import { useFinance } from '../../src/context/FinanceContext';
@@ -40,28 +41,28 @@ export default function FinanceOverviewScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      {/* Top Header */}
-      <View style={styles.topBar}>
-        <View style={styles.logoRow}>
-          <Text style={styles.logoHami}>HAMI</Text>
-          <Text style={styles.logoSub}>Trợ lý AI tiêu dùng cho gia đình Việt</Text>
-        </View>
-        <View style={styles.topActions}>
-          <TouchableOpacity
-            style={styles.circleBtn}
-            onPress={() => router.push('/notifications')}
-          >
-            <Bell size={20} color={colors.navy[900]} />
-            <View style={styles.bellDot} />
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.circleBtn}
-            onPress={() => router.push('/(tabs)/family')}
-          >
-            <User size={20} color={colors.navy[900]} />
-          </TouchableOpacity>
-        </View>
-      </View>
+      {/* Top Header synchronized with Home */}
+      <HamiHeader
+        showLogo
+        subtitle="Trợ lý AI tiêu dùng cho gia đình Việt"
+        rightAction={
+          <View style={styles.topActions}>
+            <TouchableOpacity
+              style={styles.circleBtn}
+              onPress={() => router.push('/notifications')}
+            >
+              <Bell size={20} color={colors.navy[900]} />
+              <View style={styles.bellDot} />
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.circleBtn}
+              onPress={() => router.push('/(tabs)/family')}
+            >
+              <User size={20} color={colors.navy[900]} />
+            </TouchableOpacity>
+          </View>
+        }
+      />
 
       <ScrollView
         contentContainerStyle={styles.scrollContent}

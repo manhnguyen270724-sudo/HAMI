@@ -21,6 +21,7 @@ import {
 } from 'lucide-react-native';
 import Svg, { Path } from 'react-native-svg';
 import { colors, typography, spacing, radius, shadows } from '../../src/theme/tokens';
+import { HamiHeader } from '../../src/components/common/HamiHeader';
 import { HamiAiOrb } from '../../src/components/ai/HamiAiOrb';
 import { Mascot } from '../../src/components/mascot/MascotRegistry';
 import { useAskHami } from '../../src/context/AskHamiContext';
@@ -40,20 +41,13 @@ export default function AskHamiHomeScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      {/* Top Header */}
-      <View style={styles.topBar}>
-        <View style={styles.logoRow}>
-          <Text style={styles.logoHami}>HAMI</Text>
-          <Text style={styles.logoSub}>Trợ lý AI tiêu dùng cho gia đình Việt</Text>
-        </View>
-        <TouchableOpacity
-          style={styles.historyBtn}
-          onPress={() => router.push('/ask-hami/text-chat')}
-          activeOpacity={0.7}
-        >
-          <History size={22} color={colors.navy[900]} />
-        </TouchableOpacity>
-      </View>
+      {/* Top Header synchronized with Home */}
+      <HamiHeader
+        showLogo
+        subtitle="Trợ lý AI tiêu dùng cho gia đình Việt"
+        showHistory
+        onHistoryPress={() => router.push('/ask-hami/text-chat')}
+      />
 
       <ScrollView
         contentContainerStyle={styles.scrollContent}

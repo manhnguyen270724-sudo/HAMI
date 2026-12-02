@@ -25,6 +25,7 @@ import {
 } from 'lucide-react-native';
 import Svg, { Path, Rect, Circle, Defs, LinearGradient as SvgLinearGradient, Stop } from 'react-native-svg';
 import { colors, spacing, radius, shadows } from '../../src/theme/tokens';
+import { HamiHeader } from '../../src/components/common/HamiHeader';
 import { HamiAiOrb } from '../../src/components/ai/HamiAiOrb';
 import { Mascot } from '../../src/components/mascot/MascotRegistry';
 import { useAskHami } from '../../src/context/AskHamiContext';
@@ -52,20 +53,13 @@ export default function PurchaseAdviceInputScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
-      {/* Top Header */}
-      <View style={styles.topBar}>
-        <View style={styles.logoRow}>
-          <Text style={styles.logoHami}>HAMI</Text>
-          <Text style={styles.logoSub}>Trợ lý AI tiêu dùng cho gia đình Việt</Text>
-        </View>
-        <TouchableOpacity
-          style={styles.bellButton}
-          onPress={() => Alert.alert('Thông báo', 'Không có thông báo mới.')}
-        >
-          <Bell size={22} color={colors.navy[900]} />
-          <View style={styles.bellDot} />
-        </TouchableOpacity>
-      </View>
+      {/* Top Header synchronized with Home */}
+      <HamiHeader
+        showLogo
+        subtitle="Trợ lý AI tiêu dùng cho gia đình Việt"
+        showNotification
+        hasNotificationDot
+      />
 
       <ScrollView
         style={styles.scrollView}

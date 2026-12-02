@@ -70,7 +70,7 @@ export const HamiHeader: React.FC<HamiHeaderProps> = ({
   return (
     <View style={[styles.headerContainer, style]}>
       {/* Left side */}
-      <View style={styles.leftContainer}>
+      <View style={[styles.leftContainer, showLogo && styles.leftContainerLogo]}>
         {showBack && (
           <TouchableOpacity
             onPress={handleBack}
@@ -146,6 +146,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     minWidth: 44,
+    gap: 8,
+  },
+  leftContainerLogo: {
+    flex: 1,
+    flexShrink: 1,
+    marginRight: 8,
   },
   backButton: {
     width: 42,

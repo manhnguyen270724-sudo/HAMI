@@ -77,6 +77,7 @@ const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexShrink: 1,
   },
   logoMarkContainer: {
     alignItems: 'center',
@@ -103,7 +104,8 @@ const styles = StyleSheet.create({
   subtitleText: {
     color: colors.text.primary,
     fontWeight: typography.weights.semibold,
-    maxWidth: 160,
+    flexShrink: 1,
+    maxWidth: 156,
     lineHeight: 14,
   },
 });
