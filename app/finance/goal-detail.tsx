@@ -42,19 +42,19 @@ export default function GoalDetailScreen() {
     monthlyPlan: 2000000,
     imageThumbnail: 'education' as const,
     contributions: [
-      { memberName: 'Mạnh', amount: 10000000, percent: 55, avatar: 'manh' },
-      { memberName: 'Trang', amount: 7000000, percent: 39, avatar: 'trang' },
+      { memberName: 'Nam', amount: 10000000, percent: 55, avatar: 'nam' },
+      { memberName: 'Thúy', amount: 7000000, percent: 39, avatar: 'thuy' },
       { memberName: 'Quỹ chung', amount: 1000000, percent: 6, avatar: 'shared' },
     ],
     history: [
-      { id: 'h-1', timeAgo: '15/11/2026', text: 'Bố Mạnh đã góp 1.000.000đ' },
-      { id: 'h-2', timeAgo: '05/11/2026', text: 'Mẹ Trang đã góp 1.000.000đ' },
+      { id: 'h-1', timeAgo: '15/11/2026', text: 'Bố Nam đã góp 1.000.000đ' },
+      { id: 'h-2', timeAgo: '05/11/2026', text: 'Mẹ Thúy đã góp 1.000.000đ' },
       { id: 'h-3', timeAgo: '28/10/2026', text: 'Quỹ chung thưởng đã góp 500.000đ' },
     ],
   };
 
   const [modalVisible, setModalVisible] = useState(false);
-  const [selectedMember, setSelectedMember] = useState(members[0]?.name || 'Mạnh');
+  const [selectedMember, setSelectedMember] = useState(members[0]?.name || 'Nam');
   const [contributeAmount, setContributeAmount] = useState('1000000');
 
   const percent = Math.min(100, Math.round((goal.currentAmount / goal.targetAmount) * 100));
@@ -243,7 +243,7 @@ export default function GoalDetailScreen() {
 
             <Text style={styles.modalInputLabel}>Chọn thành viên đóng góp:</Text>
             <View style={styles.memberPickerRow}>
-              {['Mạnh', 'Trang', 'Quỹ chung'].map((m) => {
+              {['Nam', 'Thúy', 'Quỹ chung'].map((m) => {
                 const isSelected = selectedMember === m;
                 return (
                   <TouchableOpacity

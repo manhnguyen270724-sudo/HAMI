@@ -53,7 +53,7 @@ const HouseholdContext = createContext<HouseholdContextType | undefined>(undefin
 
 export const HouseholdProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [householdId, setHouseholdId] = useState<string>('hh-sample-01');
-  const [familyName, setFamilyNameState] = useState('Nhà Mạnh');
+  const [familyName, setFamilyNameState] = useState('Nhà Nam');
   const [houseType, setHouseTypeState] = useState<HouseType>('townhouse');
   const [floors, setFloors] = useState<number>(2);
   const [location, setLocation] = useState<string>('Đà Nẵng');
@@ -63,7 +63,7 @@ export const HouseholdProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [members, setMembers] = useState<HouseholdMember[]>([
     {
       id: 'mem-1',
-      name: 'Mạnh',
+      name: 'Nam',
       role: 'owner',
       roleLabel: 'Quản lý chính',
       roleBadgeColor: 'warning',
@@ -71,7 +71,7 @@ export const HouseholdProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     },
     {
       id: 'mem-2',
-      name: 'Trang',
+      name: 'Thúy',
       role: 'finance',
       roleLabel: 'Quản lý chi tiêu',
       roleBadgeColor: 'info',

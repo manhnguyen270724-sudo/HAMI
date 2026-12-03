@@ -31,7 +31,7 @@ export interface DashboardTask {
 
 export const initialHousehold: HouseholdProfile = {
   id: 'hh-01',
-  name: 'Nhà Mạnh',
+  name: 'Nhà Nam',
   houseType: 'townhouse',
   houseTypeLabel: 'Nhà phố',
   floors: 2,
@@ -41,7 +41,7 @@ export const initialHousehold: HouseholdProfile = {
   members: [
     {
       id: 'm1',
-      name: 'Mạnh',
+      name: 'Nam',
       role: 'owner',
       roleLabel: 'Quản lý chính',
       roleBadgeColor: 'warning',
@@ -49,7 +49,7 @@ export const initialHousehold: HouseholdProfile = {
     },
     {
       id: 'm2',
-      name: 'Trang',
+      name: 'Thúy',
       role: 'finance',
       roleLabel: 'Quản lý chi tiêu',
       roleBadgeColor: 'info',

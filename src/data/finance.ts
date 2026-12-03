@@ -53,7 +53,7 @@ export const initialTransactions: Transaction[] = [
     categoryLabel: 'Thiết yếu',
     date: '10/11/2026',
     dateGroup: 'Hôm nay',
-    addedBy: 'Trang',
+    addedBy: 'Thúy',
     hasReceipt: true,
   },
   {
@@ -65,7 +65,7 @@ export const initialTransactions: Transaction[] = [
     categoryLabel: 'Nhà cửa',
     date: '10/11/2026',
     dateGroup: 'Hôm nay',
-    addedBy: 'Mạnh',
+    addedBy: 'Nam',
     hasReceipt: true,
   },
   {
@@ -77,7 +77,7 @@ export const initialTransactions: Transaction[] = [
     categoryLabel: 'Đi lại',
     date: '08/11/2026',
     dateGroup: '08/11',
-    addedBy: 'Mạnh',
+    addedBy: 'Nam',
   },
   {
     id: 'tx-4',
@@ -88,7 +88,7 @@ export const initialTransactions: Transaction[] = [
     categoryLabel: 'Mua sắm',
     date: '08/11/2026',
     dateGroup: '08/11',
-    addedBy: 'Mạnh',
+    addedBy: 'Nam',
   },
   {
     id: 'tx-5',
@@ -99,7 +99,7 @@ export const initialTransactions: Transaction[] = [
     categoryLabel: 'Nhà cửa',
     date: '05/11/2026',
     dateGroup: '05/11',
-    addedBy: 'Mạnh',
+    addedBy: 'Nam',
     hasReceipt: true,
   },
 ];
@@ -114,13 +114,13 @@ export const initialGoals: SharedGoal[] = [
     imageThumbnail: 'education',
     monthlyPlan: 2000000,
     contributions: [
-      { memberName: 'Mạnh', amount: 10000000, percent: 33, avatar: '👨' },
-      { memberName: 'Trang', amount: 7000000, percent: 23, avatar: '👩' },
+      { memberName: 'Nam', amount: 10000000, percent: 33, avatar: '👨' },
+      { memberName: 'Thúy', amount: 7000000, percent: 23, avatar: '👩' },
       { memberName: 'Quỹ chung', amount: 1000000, percent: 3, avatar: '💰' },
     ],
     history: [
-      { id: 'h1', timeAgo: 'Hôm qua', text: 'Mạnh đã góp 2 triệu' },
-      { id: 'h2', timeAgo: '3 ngày trước', text: 'Trang đã góp 1 triệu' },
+      { id: 'h1', timeAgo: 'Hôm qua', text: 'Nam đã góp 2 triệu' },
+      { id: 'h2', timeAgo: '3 ngày trước', text: 'Thúy đã góp 1 triệu' },
       { id: 'h3', timeAgo: '5 ngày trước', text: 'Quỹ chung đã góp 500.000đ' },
     ],
   },
@@ -133,11 +133,11 @@ export const initialGoals: SharedGoal[] = [
     imageThumbnail: 'emergency',
     monthlyPlan: 1500000,
     contributions: [
-      { memberName: 'Mạnh', amount: 7000000, percent: 35, avatar: '👨' },
-      { memberName: 'Trang', amount: 5000000, percent: 25, avatar: '👩' },
+      { memberName: 'Nam', amount: 7000000, percent: 35, avatar: '👨' },
+      { memberName: 'Thúy', amount: 5000000, percent: 25, avatar: '👩' },
     ],
     history: [
-      { id: 'h4', timeAgo: 'Tuần trước', text: 'Trang đã góp 2 triệu' },
+      { id: 'h4', timeAgo: 'Tuần trước', text: 'Thúy đã góp 2 triệu' },
     ],
   },
   {
@@ -149,11 +149,11 @@ export const initialGoals: SharedGoal[] = [
     imageThumbnail: 'travel',
     monthlyPlan: 1000000,
     contributions: [
-      { memberName: 'Mạnh', amount: 6000000, percent: 24, avatar: '👨' },
-      { memberName: 'Trang', amount: 6000000, percent: 24, avatar: '👩' },
+      { memberName: 'Nam', amount: 6000000, percent: 24, avatar: '👨' },
+      { memberName: 'Thúy', amount: 6000000, percent: 24, avatar: '👩' },
     ],
     history: [
-      { id: 'h5', timeAgo: '2 tuần trước', text: 'Mạnh đã góp 1,5 triệu' },
+      { id: 'h5', timeAgo: '2 tuần trước', text: 'Nam đã góp 1,5 triệu' },
     ],
   },
 ];

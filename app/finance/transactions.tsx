@@ -93,7 +93,7 @@ export default function TransactionsScreen() {
       categoryLabel: newCategory === 'essential' ? 'Thiết yếu' : newCategory === 'shopping' ? 'Mua sắm' : 'Nhà cửa',
       date: '10/11/2026',
       dateGroup: 'Hôm nay',
-      addedBy: 'Mạnh',
+      addedBy: 'Nam',
       hasReceipt: false,
     });
 
@@ -259,7 +259,7 @@ export default function TransactionsScreen() {
                             <Text style={styles.txTitle}>{tx.title}</Text>
                             <View style={styles.txMetaRow}>
                               <Text style={{ fontSize: 13 }}>
-                                {tx.addedBy === 'Trang' ? '👩' : tx.addedBy === 'An' ? '👧' : '👨'}
+                                {tx.addedBy === 'Thúy' ? '👩' : tx.addedBy === 'An' ? '👧' : '👨'}
                               </Text>
                               <View style={styles.tagPill}>
                                 <Text style={styles.tagPillText}>

@@ -62,7 +62,7 @@ export const initialNotifications: NotificationItem[] = [
   {
     id: 'notif-4',
     title: 'Đóng góp mục tiêu Quỹ học tập',
-    message: 'Bố Mạnh vừa nộp thêm 1.000.000đ vào Quỹ học tập cho bé. Tiến độ quỹ đạt 60%!',
+    message: 'Bố Nam vừa nộp thêm 1.000.000đ vào Quỹ học tập cho bé. Tiến độ quỹ đạt 60%!',
     category: 'family',
     timestamp: '2026-11-19T10:20:00Z',
     timeAgo: '2 ngày trước',
